@@ -58,3 +58,14 @@ test('a new note opens for editing when the default is preview', async ({ page, 
   await expect(page).toHaveURL(/\/n\//)
   await expect(page.getByTestId('editor')).toHaveCount(1)
 })
+
+test('settings choose the paper size of the exports', async ({ page, request }) => {
+  await page.goto('/settings')
+  const card = page.getByTestId('export-prefs')
+  await card.getByRole('radio', { name: 'A4' }).click()
+  await expect.poll(async () => (await (await request.get('/api/me')).json()).prefs.paper_size).toBe('a4')
+  await card.getByRole('radio', { name: 'Letter' }).click()
+  await expect.poll(async () => (await (await request.get('/api/me')).json()).prefs.paper_size).toBe('letter')
+  await expect(card.getByRole('radio', { name: 'Letter' })).toHaveAttribute('aria-checked', 'true')
+  await request.patch('/api/me/prefs', { data: { paper_size: '' } })
+})

@@ -80,6 +80,7 @@ export interface Me {
 export interface Prefs {
   default_mode?: 'live' | 'editor' | 'split' | 'preview'
   live_style?: 'document' | 'obsidian'
+  paper_size?: 'a4' | 'letter'
 }
 
 // setPrefs merges the given preferences. An empty string removes one.

@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { defaultLiveStyle } from '@/editor/live'
 import { api, setPrefs, type Prefs } from '@/lib/api'
 import { loginHref, useMe } from '@/lib/me'
+import { paperSize } from '@/export/paper'
 import { relativeTime } from '@/lib/time'
 
 interface Token {
@@ -132,6 +133,35 @@ function EditorPrefs() {
   )
 }
 
+// ExportPrefs is the export card. The paper size applies to the PDF and the Word file.
+function ExportPrefs() {
+  const { me, reload } = useMe()
+  return (
+    <Card data-testid="export-prefs">
+      <CardHeader>
+        <CardTitle>Export</CardTitle>
+        <CardDescription>The page size of the PDF and the Word file. Without a choice, it follows the language of your browser.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5 text-sm">
+        <Choice
+          label="Paper size"
+          hint="Letter is the usual size in the United States and Canada. A4 is the usual size elsewhere."
+          value={paperSize(me?.prefs?.paper_size)}
+          options={[
+            ['a4', 'A4'],
+            ['letter', 'Letter'],
+          ]}
+          onChange={(v) =>
+            setPrefs({ paper_size: v })
+              .then(reload)
+              .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
+          }
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function Settings() {
   const { me } = useMe()
   const [tokens, setTokens] = useState<Token[]>([])
@@ -174,6 +204,7 @@ export default function Settings() {
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <EditorPrefs />
+        <ExportPrefs />
         <Card>
           <CardHeader>
             <CardTitle>Connect an AI agent (MCP)</CardTitle>
