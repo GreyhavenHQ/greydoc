@@ -59,3 +59,24 @@ func TestSetPrefsLocalMode(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestSetPaperSize(t *testing.T) {
+	e := newTestEnv(t)
+	for _, v := range []string{"a4", "letter"} {
+		if code, body := e.do(nil, "PATCH", "/api/me/prefs", map[string]string{"paper_size": v}); code != 200 {
+			t.Fatalf("%s: %d %s", v, code, body)
+		}
+	}
+	if code, _ := e.do(nil, "PATCH", "/api/me/prefs", map[string]string{"paper_size": "a3"}); code != 400 {
+		t.Fatalf("a3: %d", code)
+	}
+	_, body := e.do(nil, "GET", "/api/me", nil)
+	if mePrefs(t, body)["paper_size"] != "letter" {
+		t.Fatal(body)
+	}
+	e.do(nil, "PATCH", "/api/me/prefs", map[string]string{"paper_size": ""})
+	_, body = e.do(nil, "GET", "/api/me", nil)
+	if _, ok := mePrefs(t, body)["paper_size"]; ok {
+		t.Fatal(body)
+	}
+}
