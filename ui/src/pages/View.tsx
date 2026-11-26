@@ -20,28 +20,30 @@ export default function View({ alias: given }: { alias?: string } = {}) {
   const title = extractTitle(text) || note?.title || 'Untitled'
   const width = docWidth(text)
   const exported = useRef(false)
-  const [exporting, setExporting] = useState(false)
+  const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
     document.title = title
   }, [title])
 
   useEffect(() => {
-    const wantsExport = new URLSearchParams(location.search).get('export') === 'html'
-    if (!wantsExport || !note || exported.current) return
+    const kind = new URLSearchParams(location.search).get('export')
+    if (kind !== 'html' || !note || exported.current) return
     exported.current = true
-    setExporting(true)
+    setStatus('Preparing the HTML file…')
     const box = document.createElement('article')
     box.className = 'markdown-body'
     box.style.cssText = `position:absolute;left:-10000px;top:0;width:${docWidthPx[width]}px`
     document.body.appendChild(box)
-    box.innerHTML = renderMarkdown(text).html
+    box.innerHTML = renderMarkdown(text, { eagerImages: true }).html
     hydrateMermaid(box, { interactive: false, mode: 'light' })
-      .then(() => download(fileName(title, '.html'), standaloneHTML(title, box, width), 'text/html'))
-      .finally(() => {
-        box.remove()
-        setExporting(false)
+      .then(() => standaloneHTML(title, box, width))
+      .then(({ html, missed }) => {
+        download(fileName(title, '.html'), html, 'text/html')
+        setStatus(missed ? `The HTML file links ${missed} ${missed === 1 ? 'image' : 'images'} that it could not embed. They show only online.` : null)
       })
+      .catch((e) => setStatus('The export failed: ' + (e instanceof Error ? e.message : String(e))))
+      .finally(() => box.remove())
   }, [note, text, title, width])
 
   if (error) {
@@ -62,7 +64,11 @@ export default function View({ alias: given }: { alias?: string } = {}) {
     <main data-testid="view-page">
       <WithToc show width={width} inset={24}>
         <div className="px-6 py-12">
-          {exporting && <div className="mb-4 text-sm text-muted-foreground">Preparing the HTML file…</div>}
+          {status && (
+            <div className="mb-4 text-sm text-muted-foreground" data-testid="export-status">
+              {status}
+            </div>
+          )}
           <Preview source={text} followHash />
         </div>
       </WithToc>

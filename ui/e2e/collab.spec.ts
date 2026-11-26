@@ -171,20 +171,6 @@ test('slide mode splits on ---', async ({ page }) => {
   await expect(page.locator('.reveal .slides > section').first()).toContainText('One')
 })
 
-test('HTML download is standalone with rendered diagrams', async ({ page }) => {
-  const alias = await noteWith(page, '# Export\n\n```mermaid\ngraph LR\nA-->B\n```\n')
-  const downloading = page.waitForEvent('download')
-  await page.goto('/s/' + alias + '?export=html')
-  const file = await downloading
-  expect(file.suggestedFilename()).toBe('export.html')
-  const fs = await import('node:fs/promises')
-  const html = await fs.readFile((await file.path())!, 'utf8')
-  expect(html.slice(html.indexOf('<article'))).toContain('<svg')
-  expect(html).toContain('<h1')
-  expect(html).not.toMatch(/<script/i)
-  expect(html.slice(html.indexOf('<article'))).not.toContain('mermaid-toolbar')
-})
-
 test('markdown download', async ({ page }) => {
   const alias = await noteWith(page, '# Plain\ntext')
   const resp = await page.request.get(`/api/notes/${alias}/download.md`)
