@@ -54,3 +54,49 @@ test('the HTML download tells how many images it could not embed', async ({ page
   expect(html).toContain('src="https://images.invalid/b.png"')
   await expect(page.getByTestId('export-status')).toHaveText(/links 1 image that it could not embed/)
 })
+
+async function printedPage(page: Page, alias: string) {
+  await page.addInitScript(() => {
+    window.print = () => {
+      ;(window as unknown as { printed: boolean }).printed = [...document.images].every((i) => i.complete && i.naturalWidth > 0)
+    }
+  })
+  await page.goto(`/s/${alias}?export=pdf`)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed?: boolean }).printed)).toBe(true)
+}
+
+async function pdfPageSize(page: Page): Promise<[number, number]> {
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  const m = /MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(pdf)
+  expect(m).not.toBeNull()
+  return [Math.round(Number(m![1])), Math.round(Number(m![2]))]
+}
+
+test('print or save as PDF shows only the document, on the paper of the preference', async ({ page, request }) => {
+  await request.patch('/api/me/prefs', { data: { paper_size: 'a4' } })
+  const alias = await noteWith(page, (img) => sample(img) + '\n## Part\n\nMore.\n')
+  await printedPage(page, alias)
+  await page.emulateMedia({ media: 'print' })
+  const doc = page.getByTestId('print-export')
+  await expect(doc.locator('h1')).toBeVisible()
+  await expect(doc.locator('.mermaid-block svg')).toBeVisible()
+  await expect(doc.locator('a.header-anchor').first()).toBeHidden()
+  await expect(page.getByTestId('print-hint')).toBeHidden()
+  await expect(page.getByTestId('toc-sidebar')).toHaveCount(0)
+  expect(await pdfPageSize(page)).toEqual([595, 842])
+
+  await request.patch('/api/me/prefs', { data: { paper_size: 'letter' } })
+  const letter = await page.context().newPage()
+  await printedPage(letter, alias)
+  expect(await pdfPageSize(letter)).toEqual([612, 792])
+  await request.patch('/api/me/prefs', { data: { paper_size: '' } })
+})
+
+test('the print stylesheet hides the table of contents of the view page', async ({ page }) => {
+  const alias = await noteWith(page, (img) => sample(img) + '\n## Part\n\n### Sub\n')
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.goto(`/s/${alias}`)
+  await expect(page.getByTestId('toc-sidebar')).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByTestId('toc-sidebar')).toBeHidden()
+})

@@ -8,6 +8,7 @@ import {
   Eye,
   FileArchive,
   FileCode,
+  Printer,
   History,
   Link2,
   MessageSquare,
@@ -1097,6 +1098,11 @@ export default function Editor() {
               <DropdownMenuItem asChild>
                 <a href={withShare(`/s/${note.alias}?export=html`)}>
                   <FileCode className="size-4" /> Download HTML
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={withShare(`/s/${note.alias}?export=pdf`)} target="_blank" rel="noopener">
+                  <Printer className="size-4" /> Print or save as PDF
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Preview } from '@/render/Preview'
 import { useNote } from '@/lib/useNote'
-import { docWidth, docWidthPx, extractTitle } from '@/lib/meta'
-import { loginHref } from '@/lib/me'
+import { docWidth, docWidthPx, extractTitle, type DocWidth } from '@/lib/meta'
+import { loginHref, useMe } from '@/lib/me'
 import { download, fileName, standaloneHTML } from '@/export/html'
 import { hydrateMermaid } from '@/render/mermaid'
 import { renderMarkdown } from '@/render/markdown'
@@ -11,6 +11,47 @@ import { Spinner } from '@/components/ui/spinner'
 import { api } from '@/lib/api'
 import { WithToc } from '@/components/TocSidebar'
 import { takeBoot } from '@/lib/boot'
+import { paperSize, type Paper } from '@/export/paper'
+import { pageRule, printWhenReady } from '@/export/print'
+import { Button } from '@/components/ui/button'
+
+// PrintExport shows only the document, in the light theme, and opens the print dialog when it is ready.
+function PrintExport({ text, width, paper }: { text: string; width: DocWidth; paper: Paper }) {
+  const ref = useRef<HTMLElement>(null)
+  const started = useRef(false)
+  const html = useMemo(() => renderMarkdown(text, { eagerImages: true }).html, [text])
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    const root = ref.current
+    if (!root || started.current) return
+    started.current = true
+    root.innerHTML = html
+    document.documentElement.classList.remove('dark')
+    hydrateMermaid(root, { interactive: false, mode: 'light' })
+      .then(() => printWhenReady(root))
+      .finally(() => setReady(true))
+  }, [html])
+
+  return (
+    <main className="mx-auto px-6 py-12 print:p-0" style={{ maxWidth: docWidthPx[width] + 48 }}>
+      <style>{pageRule(paper)}</style>
+      <div className="mb-6 flex items-center gap-3 text-sm text-muted-foreground print:hidden" data-testid="print-hint">
+        {ready ? (
+          <>
+            To get a PDF file, choose Save as PDF in the print dialog.
+            <Button size="sm" variant="outline" onClick={() => window.print()}>
+              Print
+            </Button>
+          </>
+        ) : (
+          'Preparing the print…'
+        )}
+      </div>
+      <article ref={ref} className="markdown-body print-export" data-testid="print-export" />
+    </main>
+  )
+}
 
 // View is the read-only page for clients: the rendered note and nothing else.
 export default function View({ alias: given }: { alias?: string } = {}) {
@@ -20,6 +61,8 @@ export default function View({ alias: given }: { alias?: string } = {}) {
   const title = extractTitle(text) || note?.title || 'Untitled'
   const width = docWidth(text)
   const exported = useRef(false)
+  const { me } = useMe()
+  const kind = new URLSearchParams(location.search).get('export')
   const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
@@ -27,7 +70,6 @@ export default function View({ alias: given }: { alias?: string } = {}) {
   }, [title])
 
   useEffect(() => {
-    const kind = new URLSearchParams(location.search).get('export')
     if (kind !== 'html' || !note || exported.current) return
     exported.current = true
     setStatus('Preparing the HTML file…')
@@ -44,7 +86,7 @@ export default function View({ alias: given }: { alias?: string } = {}) {
       })
       .catch((e) => setStatus('The export failed: ' + (e instanceof Error ? e.message : String(e))))
       .finally(() => box.remove())
-  }, [note, text, title, width])
+  }, [kind, note, text, title, width])
 
   if (error) {
     if (error.status === 401) {
@@ -53,7 +95,8 @@ export default function View({ alias: given }: { alias?: string } = {}) {
     }
     return <div className="flex h-screen items-center justify-center text-muted-foreground">{error.status === 404 ? 'This document does not exist.' : error.message}</div>
   }
-  if (!note) {
+  if (note && me && kind === 'pdf') return <PrintExport text={text} width={width} paper={paperSize(me.prefs?.paper_size)} />
+  if (!note || (kind === 'pdf' && !me)) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Spinner />
