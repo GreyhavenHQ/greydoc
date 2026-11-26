@@ -80,6 +80,14 @@ md.use(container, 'spoiler', {
   },
 })
 
+// DOMPurify drops the MathML annotation, so data-tex keeps the TeX source for the Word export.
+for (const name of ['math_inline', 'math_block', 'math_inline_block', 'math_inline_bare_block']) {
+  const rule = md.renderer.rules[name]
+  if (!rule) continue
+  md.renderer.rules[name] = (tokens, idx, options, env, self) =>
+    rule(tokens, idx, options, env, self).replace('<span class="katex"', `<span class="katex" data-tex="${escapeHtml(tokens[idx].content.trim())}"`)
+}
+
 // KaTeX renders block math without the token's attributes.
 const defaultMath = md.renderer.rules.math_block!
 md.renderer.rules.math_block = (tokens, idx, options, env, self) =>
