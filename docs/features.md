@@ -245,7 +245,16 @@ slideOptions:
 
 ## Export and import
 
-The **...** menu downloads the document as Markdown or as one HTML file with its styles. The view page is at `/s/<address>`, and the slides are at `/p/<address>`.
+The **...** menu downloads the document in these formats:
+
+- **Download Markdown**: the source text.
+- **Download HTML**: one file with its styles, fonts, images, diagrams and formulas. The file opens offline. Some sites do not allow the download of their images. These images keep their link, and a message shows their number.
+- **Download Word (.docx)**: headings, lists, tables, quotes, alerts, code, footnotes and links become Word structures. Images and diagrams become pictures. Formulas become Word equations that you can edit. If the converter does not know a formula, the formula stays as TeX text.
+- **Print or save as PDF**: a new tab shows only the document, in the light theme, and opens the print dialog. To get a file, choose Save as PDF. The text stays selectable.
+
+**Settings > Export** sets the paper size of the PDF and the Word file: A4 or Letter. Without a choice, the size follows the browser language. It is Letter for the United States and Canada, and A4 for other countries.
+
+A reader with a view-only link can use every export too. To start an export from the view address, add `?export=html`, `?export=docx` or `?export=pdf`. The view page is at `/s/<address>`, and the slides are at `/p/<address>`.
 
 **Download with uploads (.zip)** saves the document with its images and files, to move it to another greydoc server. The zip holds:
 
