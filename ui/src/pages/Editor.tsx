@@ -8,6 +8,7 @@ import {
   Eye,
   FileArchive,
   FileCode,
+  FileText,
   Printer,
   History,
   Link2,
@@ -1098,6 +1099,11 @@ export default function Editor() {
               <DropdownMenuItem asChild>
                 <a href={withShare(`/s/${note.alias}?export=html`)}>
                   <FileCode className="size-4" /> Download HTML
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={withShare(`/s/${note.alias}?export=docx`)}>
+                  <FileText className="size-4" /> Download Word (.docx)
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>

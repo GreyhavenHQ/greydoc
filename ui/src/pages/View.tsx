@@ -70,23 +70,32 @@ export default function View({ alias: given }: { alias?: string } = {}) {
   }, [title])
 
   useEffect(() => {
-    if (kind !== 'html' || !note || exported.current) return
+    if ((kind !== 'html' && kind !== 'docx') || !note || !me || exported.current) return
     exported.current = true
-    setStatus('Preparing the HTML file…')
+    const label = kind === 'html' ? 'HTML file' : 'Word file'
+    setStatus(`Preparing the ${label}…`)
     const box = document.createElement('article')
     box.className = 'markdown-body'
     box.style.cssText = `position:absolute;left:-10000px;top:0;width:${docWidthPx[width]}px`
     document.body.appendChild(box)
     box.innerHTML = renderMarkdown(text, { eagerImages: true }).html
-    hydrateMermaid(box, { interactive: false, mode: 'light' })
-      .then(() => standaloneHTML(title, box, width))
-      .then(({ html, missed }) => {
+    const build = async () => {
+      await hydrateMermaid(box, { interactive: false, mode: 'light' })
+      if (kind === 'html') {
+        const { html, missed } = await standaloneHTML(title, box, width)
         download(fileName(title, '.html'), html, 'text/html')
-        setStatus(missed ? `The HTML file links ${missed} ${missed === 1 ? 'image' : 'images'} that it could not embed. They show only online.` : null)
-      })
+        return missed ? `The HTML file links ${missed} ${missed === 1 ? 'image' : 'images'} that it could not embed. They show only online.` : null
+      }
+      const { toDocx } = await import('@/export/docx')
+      const { blob, missed } = await toDocx(title, box, { paper: paperSize(me.prefs?.paper_size) })
+      download(fileName(title, '.docx'), blob, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+      return missed ? `The Word file does not have ${missed} ${missed === 1 ? 'image or diagram' : 'images or diagrams'} that it could not read.` : null
+    }
+    build()
+      .then(setStatus)
       .catch((e) => setStatus('The export failed: ' + (e instanceof Error ? e.message : String(e))))
       .finally(() => box.remove())
-  }, [kind, note, text, title, width])
+  }, [kind, me, note, text, title, width])
 
   if (error) {
     if (error.status === 401) {

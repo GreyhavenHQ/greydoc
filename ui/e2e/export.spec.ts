@@ -100,3 +100,40 @@ test('the print stylesheet hides the table of contents of the view page', async 
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByTestId('toc-sidebar')).toBeHidden()
 })
+
+async function docxParts(file: import('@playwright/test').Download) {
+  const { unzipSync, strFromU8 } = await import('fflate')
+  const zip = unzipSync(new Uint8Array(await fs.readFile((await file.path())!)))
+  return { media: Object.keys(zip).filter((k) => k.startsWith('word/media/')), xml: strFromU8(zip['word/document.xml']) }
+}
+
+test('the Word download has the image, the diagram as a picture and the formula as an equation', async ({ page, request }) => {
+  await request.patch('/api/me/prefs', { data: { paper_size: 'letter' } })
+  const alias = await noteWith(page, (img) => sample(img) + '\n| a | b |\n|---|---|\n| 1 | 2 |\n')
+  const file = await exported(page, alias, 'docx')
+  expect(file.suggestedFilename()).toBe('export.docx')
+  const { media, xml } = await docxParts(file)
+  expect(media).toHaveLength(2)
+  expect(xml).toContain('<w:pStyle w:val="Heading1"/>')
+  expect(xml).toContain('<w:tbl>')
+  expect(xml).toContain('<m:oMath>')
+  expect(xml).toContain('<w:pgSz w:w="12240" w:h="15840"')
+  await expect(page.getByTestId('export-status')).toHaveCount(0)
+  await request.patch('/api/me/prefs', { data: { paper_size: '' } })
+})
+
+test('a guest with a view-only link downloads the Word file', async ({ browser }) => {
+  const base = 'http://127.0.0.1:3996'
+  const owner = await (await browser.newContext({ baseURL: base })).newPage()
+  await owner.goto('http://127.0.0.1:3997/as/alice')
+  await owner.goto('/auth/login?next=/')
+  const alias = await noteWith(owner, sample)
+  const { url } = await (await owner.request.post(`/api/notes/${alias}/share-links`, { data: { label: 'guest' } })).json()
+
+  const guest = await (await browser.newContext({ baseURL: base })).newPage()
+  const downloading = guest.waitForEvent('download')
+  await guest.goto(new URL(url).pathname + '?export=docx')
+  const { media, xml } = await docxParts(await downloading)
+  expect(media).toHaveLength(2)
+  expect(xml).toContain('Export')
+})
