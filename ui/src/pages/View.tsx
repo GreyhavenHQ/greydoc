@@ -84,7 +84,7 @@ export default function View({ alias: given }: { alias?: string } = {}) {
       if (kind === 'html') {
         const { html, missed } = await standaloneHTML(title, box, width)
         download(fileName(title, '.html'), html, 'text/html')
-        return missed ? `The HTML file links ${missed} ${missed === 1 ? 'image' : 'images'} that it could not embed. They show only online.` : null
+        return missed ? (missed === 1 ? 'The HTML file links 1 image that it could not embed. It shows only online.' : `The HTML file links ${missed} images that it could not embed. They show only online.`) : null
       }
       const { toDocx } = await import('@/export/docx')
       const { blob, missed } = await toDocx(title, box, { paper: paperSize(me.prefs?.paper_size) })
