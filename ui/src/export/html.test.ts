@@ -48,3 +48,12 @@ describe('standaloneHTML', () => {
     expect(html).not.toContain('<script')
   })
 })
+
+describe('standaloneHTML for print', () => {
+  it('adds the page rule of the paper and drops the screen margins', async () => {
+    const { html } = await standaloneHTML('A', articleOf('Text\n'), 'normal', noFetch, 'letter')
+    expect(html).toContain('@page{size:letter')
+    expect(html).toContain('@media print{main{max-width:none;padding:0}')
+    expect((await standaloneHTML('A', articleOf('Text\n'), 'normal', noFetch)).html).not.toContain('@page')
+  })
+})

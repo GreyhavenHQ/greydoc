@@ -4,7 +4,7 @@ import { Preview } from '@/render/Preview'
 import { useNote } from '@/lib/useNote'
 import { docWidth, docWidthPx, extractTitle, type DocWidth } from '@/lib/meta'
 import { loginHref, useMe } from '@/lib/me'
-import { download, fileName, standaloneHTML } from '@/export/html'
+import { exportDocument, preparing } from '@/export/run'
 import { hydrateMermaid } from '@/render/mermaid'
 import { renderMarkdown } from '@/render/markdown'
 import { Spinner } from '@/components/ui/spinner'
@@ -72,29 +72,10 @@ export default function View({ alias: given }: { alias?: string } = {}) {
   useEffect(() => {
     if ((kind !== 'html' && kind !== 'docx') || !note || !me || exported.current) return
     exported.current = true
-    const label = kind === 'html' ? 'HTML file' : 'Word file'
-    setStatus(`Preparing the ${label}…`)
-    const box = document.createElement('article')
-    box.className = 'markdown-body'
-    box.style.cssText = `position:absolute;left:-10000px;top:0;width:${docWidthPx[width]}px`
-    document.body.appendChild(box)
-    box.innerHTML = renderMarkdown(text, { eagerImages: true }).html
-    const build = async () => {
-      await hydrateMermaid(box, { interactive: false, mode: 'light' })
-      if (kind === 'html') {
-        const { html, missed } = await standaloneHTML(title, box, width)
-        download(fileName(title, '.html'), html, 'text/html')
-        return missed ? (missed === 1 ? 'The HTML file links 1 image that it could not embed. It shows only online.' : `The HTML file links ${missed} images that it could not embed. They show only online.`) : null
-      }
-      const { toDocx } = await import('@/export/docx')
-      const { blob, missed } = await toDocx(title, box, { paper: paperSize(me.prefs?.paper_size) })
-      download(fileName(title, '.docx'), blob, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-      return missed ? `The Word file does not have ${missed} ${missed === 1 ? 'image or diagram' : 'images or diagrams'} that it could not read.` : null
-    }
-    build()
+    setStatus(preparing(kind))
+    exportDocument(kind, { text, title, width, paper: paperSize(me.prefs?.paper_size) })
       .then(setStatus)
       .catch((e) => setStatus('The export failed: ' + (e instanceof Error ? e.message : String(e))))
-      .finally(() => box.remove())
   }, [kind, me, note, text, title, width])
 
   if (error) {

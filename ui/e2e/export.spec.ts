@@ -137,3 +137,28 @@ test('a guest with a view-only link downloads the Word file', async ({ browser }
   expect(media).toHaveLength(2)
   expect(xml).toContain('Export')
 })
+
+test('the editor menu downloads and prints without leaving the editor', async ({ page }) => {
+  const alias = await noteWith(page, sample)
+  await page.addInitScript(() => {
+    if (window !== window.top) {
+      window.print = () => {
+        ;(window.top as unknown as { printed: string }).printed = document.querySelector('style')!.textContent!.match(/@page\{size:[^;]+/)![0]
+      }
+    }
+  })
+  await page.goto('/n/' + alias)
+  const url = page.url()
+  for (const [item, name] of [['Download HTML', 'export.html'], ['Download Word (.docx)', 'export.docx']]) {
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: item }).click()
+    expect((await downloading).suggestedFilename()).toBe(name)
+  }
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Print or save as PDF' }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed?: string }).printed)).toMatch(/@page\{size:(A4|letter)/)
+  expect(page.url()).toBe(url)
+  expect(page.context().pages()).toHaveLength(1)
+  await expect(page.getByTestId('editor')).toBeVisible()
+})

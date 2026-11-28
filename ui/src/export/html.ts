@@ -2,6 +2,8 @@ import markdownCss from '@/render/markdown.css?inline'
 import katexCss from 'katex/dist/katex.min.css?inline'
 import { docWidthPx, type DocWidth } from '@/lib/meta'
 import { inlineURLs, toDataURI, woff2Only, type Fetcher } from '@/export/inline'
+import type { Paper } from '@/export/paper'
+import { pageRule } from '@/export/print'
 
 // Light Greyhaven tokens, so an exported file looks the same without the app stylesheet.
 const tokens = `:root{--background:240 240 236;--foreground:22 22 20;--card:249 249 247;--muted:240 240 236;
@@ -34,12 +36,13 @@ export function exportClone(article: HTMLElement): HTMLElement {
 }
 
 // standaloneHTML returns a page that works offline: no scripts, styles, fonts and images embedded.
-// missed counts the images it could not fetch. They keep their link.
+// missed counts the images it could not fetch. They keep their link. paper adds the page size for print.
 export async function standaloneHTML(
   title: string,
   article: HTMLElement,
   width: DocWidth = 'normal',
   fetcher: Fetcher = fetch,
+  paper?: Paper,
 ): Promise<{ html: string; missed: number }> {
   const clone = exportClone(article)
   let missed = 0
@@ -59,7 +62,8 @@ export async function standaloneHTML(
   )
   const math = clone.querySelector('.katex') ? woff2Only(katexCss) : ''
   const fonts = await inlineURLs(aspekta + '\n' + math, fetcher)
-  const css = tokens + `\nmain{max-width:${docWidthPx[width]}px;margin:0 auto;padding:3rem 1.5rem}\n` + fonts + '\n' + markdownCss
+  const print = paper ? pageRule(paper) + '\n@media print{main{max-width:none;padding:0}body{background:#fff}}\n' : ''
+  const css = tokens + `\nmain{max-width:${docWidthPx[width]}px;margin:0 auto;padding:3rem 1.5rem}\n` + print + fonts + '\n' + markdownCss
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>

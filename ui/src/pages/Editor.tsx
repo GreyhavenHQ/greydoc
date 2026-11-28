@@ -77,6 +77,8 @@ import { selectionToSource, type SourceSelection } from '@/render/sourceMap'
 import { applyThreadMarks, type PreviewThread } from '@/render/previewThreads'
 import { api, ApiError, atLeast, duplicateNote, shareParam, withShare, type Level, type Note, type Prefs } from '@/lib/api'
 import { loginHref, useMe } from '@/lib/me'
+import { exportDocument, preparing, type ExportKind } from '@/export/run'
+import { paperSize } from '@/export/paper'
 import { localName } from '@/lib/presence'
 import { docWidth, docWidthPx, extractTitle, isSlides, widthEdit } from '@/lib/meta'
 import { cn } from '@/lib/utils'
@@ -946,6 +948,15 @@ export default function Editor() {
   const shown = ready ? text : (note.content ?? '')
   shownLines.current = shown.split('\n').length
   const width = docWidth(shown)
+  const runExport = (kind: ExportKind) => {
+    const id = toast.loading(preparing(kind))
+    exportDocument(kind, { text: shown, title, width, paper: paperSize(me?.prefs?.paper_size) })
+      .then((warning) => {
+        if (warning) toast.warning(warning, { id })
+        else toast.dismiss(id)
+      })
+      .catch((e) => toast.error('The export failed: ' + (e instanceof Error ? e.message : String(e)), { id }))
+  }
 
   const showEditor = mode !== 'view' && atLeast(level, 'comment')
   const showPreview = (mode !== 'edit' && mode !== 'live') || !atLeast(level, 'comment')
@@ -1096,20 +1107,14 @@ export default function Editor() {
                   <Download className="size-4" /> Download Markdown
                 </a>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={withShare(`/s/${note.alias}?export=html`)}>
-                  <FileCode className="size-4" /> Download HTML
-                </a>
+              <DropdownMenuItem onSelect={() => runExport('html')}>
+                <FileCode className="size-4" /> Download HTML
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={withShare(`/s/${note.alias}?export=docx`)}>
-                  <FileText className="size-4" /> Download Word (.docx)
-                </a>
+              <DropdownMenuItem onSelect={() => runExport('docx')}>
+                <FileText className="size-4" /> Download Word (.docx)
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={withShare(`/s/${note.alias}?export=pdf`)} target="_blank" rel="noopener">
-                  <Printer className="size-4" /> Print or save as PDF
-                </a>
+              <DropdownMenuItem onSelect={() => runExport('pdf')}>
+                <Printer className="size-4" /> Print or save as PDF
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={withShare(`/api/notes/${note.alias}/export.zip`)}>
