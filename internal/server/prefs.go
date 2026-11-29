@@ -9,6 +9,7 @@ import (
 var prefValues = map[string][]string{
 	"default_mode": {"live", "editor", "split", "preview"},
 	"live_style":   {"document", "obsidian"},
+	"paper_size":   {"a4", "letter"},
 }
 
 // handleSetPrefs merges the given preferences into the stored ones. An empty value removes the key.

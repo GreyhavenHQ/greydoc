@@ -208,7 +208,13 @@
 .markdown-body :is(h1, h2, h3, h4, h5, h6):hover > a.header-anchor, .markdown-body a.header-anchor:focus-visible { opacity: 1; }
 .markdown-body a.header-anchor:hover { background: rgb(var(--primary)); }
 .greydoc-deck a.header-anchor { display: none; }
-@media print { .markdown-body a.header-anchor { display: none; } }
+@media print {
+  .markdown-body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .markdown-body a.header-anchor { display: none; }
+  .markdown-body :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+  .markdown-body :is(pre, tr, figure, img, blockquote, .alert, .mermaid-block, .katex-display) { break-inside: avoid; }
+  .markdown-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 .markdown-body .preview-thread { background: rgb(234 179 8 / 0.22); border-bottom: 2px solid rgb(234 179 8 / 0.7); cursor: pointer; }
 .markdown-body .preview-thread.preview-thread-active { background: rgb(234 179 8 / 0.42); }
 .markdown-body .preview-thread-block { box-shadow: -6px 0 0 rgb(234 179 8 / 0.7); background: rgb(234 179 8 / 0.12); cursor: pointer; }

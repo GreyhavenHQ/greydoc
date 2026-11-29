@@ -213,3 +213,12 @@ describe('originalSrc', () => {
     expect(originalSrc(`/uploads/${hex}.gif`)).toBe(`/uploads/${hex}.gif`)
   })
 })
+
+describe('math source', () => {
+  it('keeps the TeX source of each formula in data-tex', () => {
+    const box = document.createElement('div')
+    box.innerHTML = renderMarkdown('Inline $a<b$ and\n\n$$\n\\frac{"x"}{2}\n$$\n').html
+    const tex = [...box.querySelectorAll('.katex')].map((k) => k.getAttribute('data-tex'))
+    expect(tex).toEqual(['a<b', '\\frac{"x"}{2}'])
+  })
+})

@@ -1,6 +1,6 @@
 import { test } from '@playwright/test'
 
-type Prefs = { default_mode?: 'live' | 'editor' | 'split' | 'preview'; live_style?: 'document' | 'obsidian' }
+type Prefs = { default_mode?: 'live' | 'editor' | 'split' | 'preview'; live_style?: 'document' | 'obsidian'; paper_size?: 'a4' | 'letter' }
 
 // startWith sets the preferences of the local user for each test of a file, and resets them after.
 // The e2e server runs in local mode, so every page shares them.

@@ -122,3 +122,8 @@
   white-space: nowrap;
 }
 .mentions-on .mention-self { background: rgb(var(--primary) / 0.25); }
+
+@media print {
+  [data-testid='toc-sidebar'] { display: none !important; }
+  body { background: white; }
+}
