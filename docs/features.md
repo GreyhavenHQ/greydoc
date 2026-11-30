@@ -172,7 +172,7 @@ An open group lists its members. **Show documents** opens the document list filt
 
 ### Folders
 
-A folder holds documents and other folders. The sidebar on the home page shows your folders under **My documents** and the folders that other people share with you under **Shared with me**.
+A folder holds documents and other folders. The document tree at the left shows your folders under **My documents** and the folders that other people share with you under **Shared with me**.
 
 - Access that you give on a folder applies to every document and folder inside it. A grant on a document can add access, but it cannot remove access that comes from a folder.
 - The owner of a folder can edit every document inside it. Only the owner of a document can share it, move it or move it to the trash.
@@ -189,7 +189,46 @@ A **view-only link** gives a client the rendered document, with no editor and no
 
 The home page lists your recent documents, your own documents and the documents shared with you. Each document shows its owner, its view count and its tags. Pin a document to keep it at the top.
 
+The grid view is off by default. Turn it on in **Settings**, **Documents**, **Grid view**. Two buttons then show at the right of the tabs and change the layout:
+
+- **List view** shows one row per folder and document, with the location, the owner and the last change.
+- **Grid view** shows folders as tiles, then documents as cards. A card shows a small picture of the top of the document, its title, its owner and when it changed. The picture leaves out the front matter and images.
+
+When the document tree is on (see [Document tree](#document-tree)), you can drag items to move them:
+
+- Drag a document or a folder onto a folder row or tile to move it into that folder.
+- Drag it onto a folder in the path above the list to move it up.
+- Drag it onto a folder in the document tree.
+- Drag an item from the tree onto the list to move it into the folder that the page shows.
+- If the item you drag is selected, all selected items move together.
+- You can move only your own items. They go into folders that you can edit.
+
+A move that changes who has access asks you first. Other moves happen at once, and the message has **Undo**.
+
+Selection, the right-click menu, the **⋯** button, pins and drops work the same in both layouts. Your choice is stored on your account, so it is the same on all your devices. When you turn the grid view off, the home page shows the list again.
+
 **Shared with me** lists the documents and folders of other people that a grant opens to you: a grant to you, to one of your teams, to **Signed-in users** or to **Everyone**. If the instance gives every new document a Signed-in grant, this list holds almost every document of other people. Only the highest folder that you can open is listed. A document inside a folder that you can open is listed in that folder, not at the top.
+
+### Document tree
+
+The document tree is off by default. Turn it on in **Settings**, **Documents**, **Document tree**. The setting is stored on your account. The same setting turns on moving by drag, in the tree and in the document list. While it is off, the links of the list drag their address, as in any web page.
+
+The home page and the editor then show a tree of your documents at the left. It has two roots: **My documents** and **Shared with me**. In local mode it has one root, **Documents**. Each folder lists its folders first, then its documents by title. Items in **Shared with me** show their owner.
+
+- Press the arrow beside a folder to open or close it. Press a name to open the folder or the document. The tree remembers which folders are open.
+- The tree highlights the folder or the document that the page shows, and opens the folders above it.
+- Right-click a row, or press its **⋯** button, for its menu. Each kind of row has its own menu:
+  - A folder: open, expand or collapse, new document here, new folder here, copy link, share, rename, move and move to trash.
+  - A document: open, open in a new tab, present (for slides), copy link, duplicate, share, pin, move and move to trash.
+  - **My documents**: open, new document, new folder and collapse all folders. **Shared with me**: open and collapse all folders.
+  - The menu shows only the actions that your access allows. For example, a folder that is shared with you as view only has no rename.
+- Drag a document or a folder onto a folder to move it there, or onto **My documents** to move it to the top level. A drop on a document puts the item in that document's folder. Hold the item on a closed folder to open it. You can move only your own items, into folders that you can edit. A folder cannot go into itself or into a folder below it.
+  - When nobody gains or loses access, the item moves at once, and **Undo** in the message moves it back.
+  - When the move changes access, a dialog lists who gains and who loses access first. Press **Move** to confirm.
+- With the keyboard: Up and Down move, Right opens a folder or goes into it, Left closes it or goes to the folder above, Enter opens the item, and Home and End go to the first and last row. Type the first letters of a name to go to it. Shift+F10 or the menu key opens the menu of the row.
+- The button at the left of the header, or Ctrl+\ (⌘\ on a Mac), hides and shows the tree. Drag its right edge to change its width. Double-click the edge to reset the width. On a narrow screen the tree opens as a drawer.
+- A folder shows its first 100 documents. **Show more** loads the next 100.
+- Deep folders stay inside the tree. After level 6 each level indents less, and the indent stops where a name would get too short. Thin lines show the levels. Hover a row to see its full name.
 
 ### Tags
 
