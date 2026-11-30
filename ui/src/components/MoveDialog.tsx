@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 const levelWords: Record<string, string> = { deny: 'no access', read: 'can view', comment: 'can comment', write: 'can edit', full: 'owner' }
 
 // ROOT stands for the top level, outside any folder.
-const ROOT = ''
+export const ROOT = ''
 
 interface MoveDialogProps {
   open: boolean
@@ -98,13 +98,8 @@ export function MoveDialog({ open, onOpenChange, notes, folders, onMoved }: Move
           <div className="text-sm" data-testid="move-changes">
             {!summary ? (
               <p className="text-muted-foreground">Checking who has access…</p>
-            ) : summary.lost.length === 0 && summary.gained.length === 0 ? (
-              <p className="text-muted-foreground">Nobody gains or loses access.</p>
             ) : (
-              <div className="flex flex-col gap-2">
-                <ChangeList title="Loses access" lines={summary.lost} tone="text-destructive" />
-                <ChangeList title="Gains access" lines={summary.gained} tone="text-primary" />
-              </div>
+              <AccessChanges summary={summary} />
             )}
           </div>
         )}
@@ -118,6 +113,17 @@ export function MoveDialog({ open, onOpenChange, notes, folders, onMoved }: Move
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// AccessChanges lists who loses and who gains access in a move, from its dry run.
+export function AccessChanges({ summary }: { summary: ReturnType<typeof summarizeChanges> }) {
+  if (summary.lost.length === 0 && summary.gained.length === 0) return <p className="text-muted-foreground">Nobody gains or loses access.</p>
+  return (
+    <div className="flex flex-col gap-2">
+      <ChangeList title="Loses access" lines={summary.lost} tone="text-destructive" />
+      <ChangeList title="Gains access" lines={summary.gained} tone="text-primary" />
+    </div>
   )
 }
 

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { defaultLiveStyle } from '@/editor/live'
 import { api, setPrefs, type Prefs } from '@/lib/api'
@@ -133,6 +134,53 @@ function EditorPrefs() {
   )
 }
 
+// Toggle is one on/off setting with its explanation.
+function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <label htmlFor={id} className="cursor-pointer">
+        <div className="font-medium">{label}</div>
+        <div className="text-muted-foreground">{hint}</div>
+      </label>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+    </div>
+  )
+}
+
+// DocumentPrefs is the card of the document browser: the tree at the left and the grid view. Both are off by default.
+function DocumentPrefs() {
+  const { me, reload } = useMe()
+  const prefs = me?.prefs ?? {}
+  const save = (p: Prefs) =>
+    setPrefs(p)
+      .then(reload)
+      .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
+  return (
+    <Card data-testid="document-prefs">
+      <CardHeader>
+        <CardTitle>Documents</CardTitle>
+        <CardDescription>How you browse your folders and documents.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5 text-sm">
+        <Toggle
+          id="pref-doc-tree"
+          label="Document tree"
+          hint="Shows My documents and Shared with me as a tree of folders and documents at the left of the home page and the editor. You can then drag documents and folders to move them."
+          checked={prefs.doc_tree === 'on'}
+          onChange={(on) => save({ doc_tree: on ? 'on' : 'off' })}
+        />
+        <Toggle
+          id="pref-grid-view"
+          label="Grid view"
+          hint="Adds list and grid buttons to the home page. The grid shows documents as cards with a picture of the page."
+          checked={prefs.grid_view === 'on'}
+          onChange={(on) => save({ grid_view: on ? 'on' : 'off' })}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
 // ExportPrefs is the export card. The paper size applies to the PDF and the Word file.
 function ExportPrefs() {
   const { me, reload } = useMe()
@@ -204,6 +252,7 @@ export default function Settings() {
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <EditorPrefs />
+        <DocumentPrefs />
         <ExportPrefs />
         <Card>
           <CardHeader>

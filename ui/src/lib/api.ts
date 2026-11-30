@@ -81,7 +81,15 @@ export interface Prefs {
   default_mode?: 'live' | 'editor' | 'split' | 'preview'
   live_style?: 'document' | 'obsidian'
   paper_size?: 'a4' | 'letter'
+  // list_view is how the home page shows documents and folders.
+  list_view?: 'list' | 'grid'
+  // doc_tree and grid_view turn on the document tree and the grid view. Both are off without a value.
+  doc_tree?: 'on' | 'off'
+  grid_view?: 'on' | 'off'
 }
+
+export const treeOn = (me: Me | null) => me?.prefs?.doc_tree === 'on'
+export const gridOn = (me: Me | null) => me?.prefs?.grid_view === 'on'
 
 // setPrefs merges the given preferences. An empty string removes one.
 export const setPrefs = (p: { [K in keyof Prefs]: Prefs[K] | '' }) => api.patch<{ prefs: Prefs }>('/api/me/prefs', p)
@@ -126,6 +134,8 @@ export interface NoteSummary {
   slides: boolean
   folder_id?: string
   folder_name?: string
+  // preview is the start of the text, sent when the list asks with preview=1.
+  preview?: string
 }
 
 export interface Folder {

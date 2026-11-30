@@ -5,6 +5,7 @@ import { SyntaxHelp } from '@/components/SyntaxHelp'
 import { NotificationBell } from '@/components/NotificationBell'
 import { PersonAvatar } from '@/components/PersonAvatar'
 import { Logo } from '@/components/Logo'
+import { SidebarToggle } from '@/components/DocSidebar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -142,9 +143,11 @@ export function NewNoteButton({ size = 'sm' }: { size?: 'sm' | 'default' | 'lg' 
   )
 }
 
-export function AppHeader({ children }: { children?: React.ReactNode }) {
+// sidebar adds the button that shows or hides the document tree, on pages that have one.
+export function AppHeader({ children, sidebar }: { children?: React.ReactNode; sidebar?: boolean }) {
   return (
     <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 border-b bg-background/95 px-3 backdrop-blur">
+      {sidebar && <SidebarToggle />}
       <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
         <Logo className="h-5 text-foreground" />
         <span>greydoc</span>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { DocSidebar, SidebarToggle } from '@/components/DocSidebar'
+import { useNoteTreeTarget } from '@/components/DocTree'
 import type { EditorView } from '@codemirror/view'
 import {
   Columns2,
@@ -75,7 +77,7 @@ import { Preview } from '@/render/Preview'
 import { atBottom, editorTopLine, lineForY, measure, scrollEditorToLine, yForLine, type Point } from '@/render/scrollSync'
 import { selectionToSource, type SourceSelection } from '@/render/sourceMap'
 import { applyThreadMarks, type PreviewThread } from '@/render/previewThreads'
-import { api, ApiError, atLeast, duplicateNote, shareParam, withShare, type Level, type Note, type Prefs } from '@/lib/api'
+import { api, ApiError, atLeast, duplicateNote, shareParam, treeOn, withShare, type Level, type Note, type Prefs } from '@/lib/api'
 import { loginHref, useMe } from '@/lib/me'
 import { exportDocument, preparing, type ExportKind } from '@/export/run'
 import { paperSize } from '@/export/paper'
@@ -176,6 +178,7 @@ export default function Editor() {
   const navigate = useNavigate()
   const { me } = useMe()
   const [note, setNote] = useState<Note | null>(null)
+  const treeTarget = useNoteTreeTarget(treeOn(me) ? note : null)
   const [error, setError] = useState<string>('')
   const [inTrash, setInTrash] = useState(false)
   const [level, setLevel] = useState<Level>('read')
@@ -965,6 +968,7 @@ export default function Editor() {
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col" style={{ '--doc-width': `${docWidthPx[width]}px` } as React.CSSProperties}>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+          <SidebarToggle />
           <Link
             to={note?.folder ? '/f/' + note.folder.id : '/'}
             className="flex items-center"
@@ -1142,6 +1146,7 @@ export default function Editor() {
           <UserMenu />
         </header>
         <main className="flex min-h-0 flex-1">
+          <DocSidebar {...treeTarget} />
           {showEditor && (
             <section className={cn('relative flex min-w-0 flex-col border-r', showPreview ? 'w-1/2' : 'w-full')}>
               {canEdit && ready && (

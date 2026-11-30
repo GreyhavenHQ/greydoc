@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
@@ -11,6 +11,8 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  LayoutGrid,
+  List,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -26,38 +28,45 @@ import {
 } from 'lucide-react'
 import { AppHeader } from '@/components/AppHeader'
 import { MoveDialog } from '@/components/MoveDialog'
+import { useMoveDrop } from '@/components/MoveDrop'
 import { ShareDialog } from '@/components/ShareDialog'
+import { NameDialog, type NameDialogState } from '@/components/NameDialog'
+import { PointMenu, type MenuEntry } from '@/components/PointMenu'
+import { PageThumb } from '@/components/PageThumb'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { DocSidebar } from '@/components/DocSidebar'
+import type { TreeReveal, TreeSelection } from '@/components/DocTree'
 import { SignInCard } from '@/pages/Login'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api, atLeast, duplicateNote, noteTitle, type FolderSummary, type FolderView, type GroupRef, type NoteSummary, type TagCount } from '@/lib/api'
+import { api, atLeast, duplicateNote, gridOn, noteTitle, treeOn, setPrefs, type FolderSummary, type FolderView, type GroupRef, type NoteSummary, type TagCount } from '@/lib/api'
 import { folderKey, noteKey, splitSelection } from '@/lib/folders'
 import { useMe } from '@/lib/me'
 import { importFiles, isImportable } from '@/lib/importNotes'
 import { placeAfterPin } from '@/lib/notesOrder'
 import { relativeTime } from '@/lib/time'
 import { PersonAvatar } from '@/components/PersonAvatar'
+import { notifyTreeChanged, onTreeChanged } from '@/lib/sidebar'
+import { commonParent, dragItems, endDrag, itemsLabel, startDrag, useDragItems, type DragItems } from '@/lib/dragMove'
+import { folderRowKey, noteRowKey, rootRowKey } from '@/lib/tree'
 import { cn } from '@/lib/utils'
 
 type Scope = 'recent' | 'mine' | 'shared' | 'all'
 
 type MenuTarget = { kind: 'note'; note: NoteSummary } | { kind: 'folder'; folder: FolderSummary }
 
-interface MenuEntry {
-  label: string
-  icon: React.ReactNode
-  onSelect: () => void
-  destructive?: boolean
-  // separated draws a line above the entry.
-  separated?: boolean
-}
+// DragAttrs make an element a drag source or a drop place of a move.
+type DragAttrs = React.HTMLAttributes<HTMLElement> & { 'data-move-over'?: boolean }
+
+// treeKey is the tree row key of an item. Drags carry these keys, so the tree and the list read the same drag.
+const treeKey = (t: MenuTarget) => (t.kind === 'note' ? noteRowKey(t.note.id) : folderRowKey(t.folder.id))
+const itemName = (t: MenuTarget) => (t.kind === 'note' ? noteTitle(t.note) : t.folder.name)
 
 const noItems: string[] = []
 
@@ -66,8 +75,10 @@ const pageSize = 50
 
 const scopeTitles: Record<Scope, string> = { recent: 'Recent', mine: 'My documents', shared: 'Shared with me', all: 'All documents' }
 
+type Layout = 'list' | 'grid'
+
 export default function Home() {
-  const { me } = useMe()
+  const { me, reload: reloadMe } = useMe()
   const { folderId: urlFolderId } = useParams()
   const [params, setParams] = useSearchParams()
   const urlScope: Scope = (params.get('scope') as Scope) || 'mine'
@@ -82,10 +93,27 @@ export default function Home() {
   const [moveItems, setMoveItems] = useState<{ notes: string[]; folders: string[] } | null>(null)
   const [share, setShare] = useState<{ alias?: string; folderId?: string; isOwner: boolean } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; target: MenuTarget } | null>(null)
-  const [nameDialog, setNameDialog] = useState<null | { title: string; value: string; submit: (name: string) => Promise<void> }>(null)
+  const [nameDialog, setNameDialog] = useState<NameDialogState>(null)
   const navigate = useNavigate()
-  const refresh = () => setReload((n) => n + 1)
+  // refresh loads the list and the document tree again. Changes made in the tree reach the list the same way.
+  const refresh = notifyTreeChanged
+  useEffect(() => onTreeChanged(() => setReload((n) => n + 1)), [])
   const local = !!me?.local_mode
+  // layout is list (rows) or grid (folder tiles and document cards). It is stored on the account.
+  // The grid is off until the user turns it on in Settings, and the list shows meanwhile.
+  const prefLayout = me?.prefs?.list_view
+  const [chosenLayout, setLayoutState] = useState<Layout>(prefLayout ?? 'list')
+  const gridAllowed = gridOn(me)
+  // Moves by drag come with the document tree and are off while it is off. Links then drag their address, as before.
+  const moves = treeOn(me)
+  const layout: Layout = gridAllowed ? chosenLayout : 'list'
+  useEffect(() => {
+    if (prefLayout) setLayoutState(prefLayout)
+  }, [prefLayout])
+  const setLayout = (l: Layout) => {
+    setLayoutState(l)
+    setPrefs({ list_view: l }).then(reloadMe, (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))
+  }
 
   const update = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -117,8 +145,10 @@ export default function Home() {
     } else {
       sp.scope = urlScope
     }
+    // The cards of the grid show the start of each document.
+    if (layout === 'grid') sp.preview = '1'
     return new URLSearchParams(sp).toString()
-  }, [urlFlat, tag, q, group, urlFolderId, urlScope, local])
+  }, [urlFlat, tag, q, group, urlFolderId, urlScope, local, layout])
   // shown is the view on screen. It changes together with its data, so the old view stays until the new one is ready.
   const [shown, setShown] = useState<{ folderId?: string; scope: Scope; flat: boolean }>({ folderId: urlFolderId, scope: urlScope, flat: urlFlat })
   const [loading, setLoading] = useState(false)
@@ -260,6 +290,14 @@ export default function Home() {
     open: (alias) => navigate('/n/' + alias),
   })
   const selection = useMemo(() => splitSelection(selected), [selected])
+  // Drag and drop moves. The items that the viewer owns drag from the list and the grid. They drop on a folder row,
+  // on a folder of the path, on the page (into the folder it shows), or on a folder of the tree.
+  const drag = useDragItems()
+  const moveDrop = useMoveDrop()
+  const [moveOver, setMoveOver] = useState('')
+  useEffect(() => {
+    if (!drag) setMoveOver('')
+  }, [drag])
   const scopes = useMemo<{ id: Scope; label: string }[]>(
     () =>
       local
@@ -355,6 +393,81 @@ export default function Home() {
     return out
   }
 
+  // itemDrag makes a row drag the item, or all selected items when the row is selected.
+  const itemDrag = (t: MenuTarget): DragAttrs => {
+    if (!moves || !owns(t.kind === 'note' ? t.note.owner_id : t.folder.owner_id)) return {}
+    return {
+      draggable: true,
+      onDragStart: (e) => {
+        const key = t.kind === 'note' ? noteKey(t.note.alias) : folderKey(t.folder.id)
+        const items: MenuTarget[] =
+          selected.has(key) && selected.size > 1
+            ? [
+                ...folders.filter((f) => selected.has(folderKey(f.id))).map((f) => ({ kind: 'folder' as const, folder: f })),
+                ...(notes ?? []).filter((n) => selected.has(noteKey(n.alias))).map((n) => ({ kind: 'note' as const, note: n })),
+              ]
+            : [t]
+        if (items.some((i) => !owns(i.kind === 'note' ? i.note.owner_id : i.folder.owner_id))) {
+          e.preventDefault()
+          toast.error('Only the owner can move an item. Clear the items of other people from the selection.')
+          return
+        }
+        // The place of an item is its folder. A folder view lists only its own items.
+        const parentOf = (i: MenuTarget) => {
+          const id = (i.kind === 'note' ? i.note.folder_id : i.folder.parent_id) || (!flat && folderId) || ''
+          return id ? folderRowKey(id) : rootRowKey('mine')
+        }
+        startDrag(e, {
+          notes: items.flatMap((i) => (i.kind === 'note' ? [i.note.alias] : [])),
+          folders: items.flatMap((i) => (i.kind === 'folder' ? [i.folder.id] : [])),
+          keys: items.map(treeKey),
+          parent: commonParent(items.map(parentOf)),
+          label: itemsLabel(items.map(itemName)),
+        }, items.map(itemName))
+      },
+      onDragEnd: endDrag,
+    }
+  }
+  const dragged = (t: MenuTarget) => !!drag?.keys.includes(treeKey(t))
+  // moveTarget makes an element a drop place for the folder to, empty for the top level. It refuses the place the items
+  // already are and a folder into itself. The server refuses a drop that the viewer may not make.
+  const moveTarget = (to: string, name: string, allowed: boolean): DragAttrs => {
+    if (!moves) return {}
+    const key = to ? folderRowKey(to) : rootRowKey('mine')
+    const ok = (d: DragItems | null): d is DragItems => !!d && allowed && d.parent !== key && !d.keys.includes(key)
+    return {
+      onDragOver: (e) => {
+        const d = dragItems()
+        if (!d) return
+        // The innermost place decides, so the page behind a refused folder row does not take the drop.
+        e.stopPropagation()
+        if (!ok(d)) {
+          e.dataTransfer.dropEffect = 'none'
+          if (moveOver) setMoveOver('')
+          return
+        }
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (moveOver !== key) setMoveOver(key)
+      },
+      onDragLeave: (e) => {
+        // Chrome fires dragleave without relatedTarget each time the pointer crosses into a child element.
+        const b = e.currentTarget.getBoundingClientRect()
+        const out = e.clientX <= b.left || e.clientX >= b.right || e.clientY <= b.top || e.clientY >= b.bottom
+        if (out && moveOver === key) setMoveOver('')
+      },
+      onDrop: (e) => {
+        const d = dragItems()
+        if (!ok(d)) return
+        e.preventDefault()
+        e.stopPropagation()
+        endDrag()
+        void moveDrop.drop(d, to, name)
+      },
+      'data-move-over': moveOver === key || undefined,
+    }
+  }
+
   if (me && !me.authenticated) return <SignInCard next="/" />
 
   const sharedRoot = !!folder && !local && folder.root_owner_id !== me?.id
@@ -373,8 +486,19 @@ export default function Home() {
         : scope === 'shared'
           ? 'Nothing is shared with you yet.'
           : 'No documents yet.'
+  const treeSelected: TreeSelection | undefined = urlFolderId
+    ? { folder: urlFolderId }
+    : !urlFlat && (urlScope === 'mine' || urlScope === 'shared')
+      ? { root: urlScope }
+      : undefined
+  const treeReveal: TreeReveal | undefined = folder ? { root: sharedRoot ? 'shared' : 'mine', path: [...folder.path.map((p) => p.id), folder.folder.id] } : undefined
   const allKeys = [...folders.map((f) => folderKey(f.id)), ...(notes ?? []).map((n) => noteKey(n.alias))]
   const allSelected = allKeys.length > 0 && allKeys.every((k) => selected.has(k))
+  // The page and its folder rows take drops where documents can be added: My documents, or a folder the viewer can edit.
+  const listDrop = !flat && (folderId ? !!folder && canWrite : scope === 'mine')
+  const pageDrop = moveTarget(folder ? folder.folder.id : '', folder ? folder.folder.name : rootLabel, listDrop)
+  const crumbClass = (to: string) =>
+    cn('rounded px-1 text-muted-foreground hover:text-foreground', moveOver === (to ? folderRowKey(to) : rootRowKey('mine')) && 'bg-primary/15 text-foreground ring-1 ring-primary/60')
 
   return (
     <div className="min-h-screen" {...drop.handlers}>
@@ -387,7 +511,7 @@ export default function Home() {
           </div>
         </div>
       )}
-      <AppHeader>
+      <AppHeader sidebar>
         <div className="relative ml-4 hidden max-w-md flex-1 sm:block">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
@@ -404,7 +528,13 @@ export default function Home() {
         </Button>
       </AppHeader>
       {slow && <div className="fixed inset-x-0 top-12 z-30 h-0.5 animate-pulse bg-primary/70" data-testid="loading-bar" />}
-      <main className="mx-auto max-w-5xl px-4 py-8 pb-24">
+      <div className="flex">
+      <DocSidebar className="sticky top-12 h-[calc(100vh-3rem)] self-start" selected={treeSelected} reveal={treeReveal} />
+      <main
+        className={cn('mx-auto min-w-0 max-w-5xl flex-1 rounded-lg px-4 py-8 pb-24', pageDrop['data-move-over'] && 'bg-primary/5 ring-2 ring-primary/40 ring-inset')}
+        data-testid="page-drop"
+        {...pageDrop}
+      >
         <div className="mb-6 flex flex-wrap items-center gap-3">
           {!flat ? (
             <>
@@ -423,6 +553,7 @@ export default function Home() {
                   <FolderPlus className="size-4" /> New folder
                 </Button>
               )}
+              {gridAllowed && <LayoutToggle layout={layout} onChange={setLayout} />}
             </>
           ) : (
             <div className="flex items-center gap-2 text-sm">
@@ -460,18 +591,19 @@ export default function Home() {
               )}
             </div>
           )}
+          {flat && gridAllowed && <LayoutToggle layout={layout} onChange={setLayout} className="ml-auto" />}
         </div>
 
         {folderId && (
           <div className="mb-4 flex min-h-9 flex-wrap items-center gap-3">
             <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-lg" data-testid="breadcrumb">
-              <Link to={rootLink} className="text-muted-foreground hover:text-foreground">
+              <Link to={rootLink} draggable={moves ? false : undefined} className={crumbClass('')} {...moveTarget('', rootLabel, !sharedRoot)}>
                 {rootLabel}
               </Link>
               {folder?.path.map((p) => (
                 <span key={p.id} className="flex items-center gap-1">
                   <ChevronRight className="size-4 text-muted-foreground" />
-                  <Link to={'/f/' + p.id} className="text-muted-foreground hover:text-foreground">
+                  <Link to={'/f/' + p.id} draggable={moves ? false : undefined} className={crumbClass(p.id)} {...moveTarget(p.id, p.name, !sharedRoot)}>
                     {p.name}
                   </Link>
                 </span>
@@ -524,11 +656,19 @@ export default function Home() {
         {tags.length > 0 && !folderId && <TagFilter tags={tags} selected={tag} onSelect={(t) => update({ tag: t })} />}
 
         {notes === null ? (
-          <div className="flex flex-col gap-1">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-10" />
-            ))}
-          </div>
+          layout === 'grid' ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-56 rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-10" />
+              ))}
+            </div>
+          )
         ) : notes.length === 0 && folders.length === 0 ? (
           <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed py-16 text-center">
             <FileText className="size-8 text-muted-foreground" />
@@ -540,7 +680,8 @@ export default function Home() {
             )}
           </div>
         ) : (
-          <ItemList
+          <ItemView
+            layout={layout}
             folders={folders}
             notes={notes}
             showLocation={flat || scope === 'all' || scope === 'shared' || recent}
@@ -553,6 +694,10 @@ export default function Home() {
             onTag={(t) => update({ tag: t })}
             onMenu={(target, x, y) => setMenu({ target, x, y })}
             dropTarget={drop.row?.id}
+            moves={moves}
+            itemDrag={itemDrag}
+            dragged={dragged}
+            folderDrop={(f) => moveTarget(f.id, f.name, listDrop)}
           />
         )}
         {notes && hasMore && (
@@ -568,6 +713,7 @@ export default function Home() {
           </p>
         )}
       </main>
+      </div>
 
       {selected.size > 0 && !moveItems && (
         <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4" data-testid="selection-bar">
@@ -607,24 +753,10 @@ export default function Home() {
       )}
       {menu && (
         // Right-click and the row's ⋯ button open the same menu, anchored at a point.
-        <DropdownMenu key={`${menu.x},${menu.y}`} open modal={false} onOpenChange={(o) => !o && setMenu(null)}>
-          <DropdownMenuTrigger asChild>
-            <span aria-hidden className="pointer-events-none fixed size-px" style={{ left: menu.x, top: menu.y }} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52" data-testid="item-menu">
-            {menuEntries(menu.target).map((e) => (
-              <Fragment key={e.label}>
-                {e.separated && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={e.onSelect} className={cn(e.destructive && 'text-destructive')}>
-                  {e.icon}
-                  {e.label}
-                </DropdownMenuItem>
-              </Fragment>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <PointMenu x={menu.x} y={menu.y} entries={menuEntries(menu.target)} onClose={() => setMenu(null)} testId="item-menu" />
       )}
       <NameDialog state={nameDialog} onClose={() => setNameDialog(null)} />
+      {moveDrop.dialog}
     </div>
   )
 }
@@ -678,6 +810,12 @@ interface ItemListProps {
   onMenu: (target: MenuTarget, x: number, y: number) => void
   // dropTarget is the folder row that files dragged over the page will land in.
   dropTarget?: string
+  // Moves by drag: on with the document tree. Rows then drag the item, not the address of their link.
+  moves: boolean
+  // The drag source of an item, whether the item is in the running drag, and the drop place of a folder.
+  itemDrag: (t: MenuTarget) => DragAttrs
+  dragged: (t: MenuTarget) => boolean
+  folderDrop: (f: FolderSummary) => DragAttrs
 }
 
 function MenuButton({ label, onOpen }: { label: string; onOpen: (x: number, y: number) => void }) {
@@ -695,8 +833,168 @@ function MenuButton({ label, onOpen }: { label: string; onOpen: (x: number, y: n
   )
 }
 
+// LayoutToggle switches the list between rows and cards, as the list and grid buttons of Google Docs do.
+function LayoutToggle({ layout, onChange, className }: { layout: Layout; onChange: (l: Layout) => void; className?: string }) {
+  return (
+    <ToggleGroup
+      type="single"
+      value={layout}
+      onValueChange={(v) => v && onChange(v as Layout)}
+      size="sm"
+      variant="outline"
+      className={className}
+      aria-label="Layout"
+      data-testid="layout-toggle"
+    >
+      <ToggleGroupItem value="list" aria-label="List view" title="List view">
+        <List className="size-4" />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view">
+        <LayoutGrid className="size-4" />
+      </ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
+// ItemView shows the items as rows or as cards.
+function ItemView({ layout, ...props }: ItemListProps & { layout: Layout }) {
+  return layout === 'grid' ? <ItemGrid {...props} /> : <ItemList {...props} />
+}
+
+// ItemGrid shows folders as tiles, then documents as cards with a picture of the top of the page, as Google Docs does.
+// Selection, menus, pins and drops work as in the list.
+function ItemGrid({ folders, notes, showLocation, selected, allSelected, onSelectAll, onSelect, onPin, recent, onMenu, dropTarget, moves, itemDrag, dragged, folderDrop }: ItemListProps) {
+  const any = selected.size > 0
+  return (
+    <div className="flex flex-col gap-6" data-testid="item-grid">
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+        <Checkbox checked={allSelected} onCheckedChange={onSelectAll} className={cn('bg-background', !any && 'opacity-60')} />
+        Select all
+      </label>
+      {folders.length > 0 && (
+        <section aria-label="Folders">
+          <h2 className="mb-2 text-sm font-medium text-muted-foreground">Folders</h2>
+          <ul data-testid="folder-list" className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+            {folders.map((f) => {
+              const key = folderKey(f.id)
+              const sel = selected.has(key)
+              const t: MenuTarget = { kind: 'folder', folder: f }
+              const fd = folderDrop(f)
+              return (
+                <li
+                  key={f.id}
+                  {...itemDrag(t)}
+                  {...fd}
+                  className={cn(
+                    'group relative flex h-12 items-center gap-2 rounded-lg border bg-card px-3 text-sm transition-colors hover:bg-muted/60',
+                    sel && 'border-primary/60 bg-primary/5',
+                    (dropTarget === f.id || fd['data-move-over']) && 'bg-primary/10 ring-2 ring-primary/60',
+                    dragged(t) && 'opacity-50',
+                  )}
+                  data-drop-folder={f.id}
+                  data-drop-name={f.name}
+                  data-drop-target={dropTarget === f.id || undefined}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    onMenu({ kind: 'folder', folder: f }, e.clientX, e.clientY)
+                  }}
+                >
+                  {/* The checkbox takes the place of the folder icon on hover and while items are selected. */}
+                  <Checkbox
+                    checked={sel}
+                    onCheckedChange={() => onSelect(key)}
+                    aria-label={'Select ' + f.name}
+                    className={cn('absolute left-3 z-10 bg-background transition-opacity', sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
+                  />
+                  <Link to={'/f/' + f.id} draggable={moves ? false : undefined} className={cn(rowLink, 'flex-1')} title={f.name}>
+                    <Folder
+                      className={cn('size-4 shrink-0 fill-muted-foreground/20 text-muted-foreground', sel || any ? 'opacity-0' : 'group-hover:opacity-0')}
+                    />
+                    <span className="truncate font-medium">{f.name}</span>
+                  </Link>
+                  <span className="shrink-0 text-xs text-muted-foreground" data-testid="folder-count">
+                    {f.items === 0 ? 'empty' : f.items}
+                  </span>
+                  <MenuButton label={f.name} onOpen={(x, y) => onMenu({ kind: 'folder', folder: f }, x, y)} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+      {notes.length > 0 && (
+        <section aria-label="Documents">
+          {folders.length > 0 && <h2 className="mb-2 text-sm font-medium text-muted-foreground">Documents</h2>}
+          <ul data-testid="note-list" className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+            {notes.map((n) => {
+              const key = noteKey(n.alias)
+              const sel = selected.has(key)
+              const when = recent && n.visited_at ? 'Opened ' + relativeTime(n.visited_at) : relativeTime(n.updated_at)
+              const t: MenuTarget = { kind: 'note', note: n }
+              return (
+                <li
+                  key={n.id}
+                  {...itemDrag(t)}
+                  className={cn(
+                    'group relative flex flex-col overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md',
+                    sel && 'border-primary/60 ring-2 ring-primary/40',
+                    dragged(t) && 'opacity-50',
+                  )}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    onMenu({ kind: 'note', note: n }, e.clientX, e.clientY)
+                  }}
+                >
+                  <PageThumb text={n.preview ?? ''} />
+                  <div className="absolute top-2 left-2 z-10">
+                    <Checkbox
+                      checked={sel}
+                      onCheckedChange={() => onSelect(key)}
+                      aria-label={'Select ' + noteTitle(n)}
+                      className={cn(
+                        'bg-background shadow-sm transition-opacity',
+                        sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+                      )}
+                    />
+                  </div>
+                  <button
+                    className={cn(
+                      'absolute top-2 right-2 z-10 rounded bg-background p-1 text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:text-primary focus-visible:opacity-100',
+                      n.pinned && 'text-primary opacity-100',
+                    )}
+                    aria-label={n.pinned ? 'Unpin' : 'Pin'}
+                    onClick={() => onPin(n)}
+                  >
+                    {n.pinned ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
+                  </button>
+                  <div className="flex min-w-0 flex-col gap-1.5 px-3 py-2.5" data-testid="note-name">
+                    <Link to={'/n/' + n.alias} draggable={moves ? false : undefined} className={rowLink} title={noteTitle(n)}>
+                      {n.slides ? <Presentation className="size-4 shrink-0 text-primary" /> : <FileText className="size-4 shrink-0 text-primary" />}
+                      <span className="truncate text-sm font-medium">{noteTitle(n)}</span>
+                    </Link>
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      {n.owner && <PersonAvatar id={n.owner_id} name={n.owner} size={16} />}
+                      <span className="truncate" title={`${n.owner ? n.owner + ' · ' : ''}${n.view_count} views`}>
+                        {when}
+                        {showLocation && n.folder_name ? ' · ' + n.folder_name : ''}
+                      </span>
+                      <span className="ml-auto flex shrink-0 items-center">
+                        <MenuButton label={noteTitle(n)} onOpen={(x, y) => onMenu({ kind: 'note', note: n }, x, y)} />
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
 // ItemList shows folders, then documents, as rows: name, location, owner and last change.
-function ItemList({ folders, notes, showLocation, selected, allSelected, onSelectAll, onSelect, onPin, onTag, recent, onMenu, dropTarget }: ItemListProps) {
+function ItemList({ folders, notes, showLocation, selected, allSelected, onSelectAll, onSelect, onPin, onTag, recent, onMenu, dropTarget, moves, itemDrag, dragged, folderDrop }: ItemListProps) {
   const navigate = useNavigate()
   const any = selected.size > 0
   const row = (sel: boolean) =>
@@ -715,10 +1013,18 @@ function ItemList({ folders, notes, showLocation, selected, allSelected, onSelec
         <ul data-testid="folder-list">
           {folders.map((f) => {
             const key = folderKey(f.id)
+            const t: MenuTarget = { kind: 'folder', folder: f }
+            const fd = folderDrop(f)
             return (
               <li
                 key={f.id}
-                className={cn(row(selected.has(key)), dropTarget === f.id && 'bg-primary/10 ring-2 ring-primary/60 ring-inset')}
+                {...itemDrag(t)}
+                {...fd}
+                className={cn(
+                  row(selected.has(key)),
+                  (dropTarget === f.id || fd['data-move-over']) && 'bg-primary/10 ring-2 ring-primary/60 ring-inset',
+                  dragged(t) && 'opacity-50',
+                )}
                 data-drop-folder={f.id}
                 data-drop-name={f.name}
                 data-drop-target={dropTarget === f.id || undefined}
@@ -728,7 +1034,7 @@ function ItemList({ folders, notes, showLocation, selected, allSelected, onSelec
                 }}
               >
                 <SelectBox checked={selected.has(key)} anySelected={any} label={'Select ' + f.name} onChange={() => onSelect(key)} />
-                <Link to={'/f/' + f.id} className={rowLink}>
+                <Link to={'/f/' + f.id} draggable={moves ? false : undefined} className={rowLink}>
                   <Folder className="size-4 shrink-0 fill-muted-foreground/20 text-muted-foreground" />
                   {/* Baseline alignment: the smaller count sits on the same text line as the name. */}
                   <span className="flex min-w-0 items-baseline gap-3">
@@ -753,10 +1059,12 @@ function ItemList({ folders, notes, showLocation, selected, allSelected, onSelec
         <ul data-testid="note-list">
           {notes.map((n) => {
             const key = noteKey(n.alias)
+            const t: MenuTarget = { kind: 'note', note: n }
             return (
               <li
                 key={n.id}
-                className={row(selected.has(key))}
+                {...itemDrag(t)}
+                className={cn(row(selected.has(key)), dragged(t) && 'opacity-50')}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   onMenu({ kind: 'note', note: n }, e.clientX, e.clientY)
@@ -765,7 +1073,7 @@ function ItemList({ folders, notes, showLocation, selected, allSelected, onSelec
                 <SelectBox checked={selected.has(key)} anySelected={any} label={'Select ' + noteTitle(n)} onChange={() => onSelect(key)} />
                 <div className="flex min-w-0 flex-col" data-testid="note-name">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Link to={'/n/' + n.alias} className={rowLink}>
+                    <Link to={'/n/' + n.alias} draggable={moves ? false : undefined} className={rowLink}>
                       {n.slides ? <Presentation className="size-4 shrink-0 text-muted-foreground" /> : <FileText className="size-4 shrink-0 text-muted-foreground" />}
                       <span className="truncate">{noteTitle(n)}</span>
                     </Link>
@@ -817,47 +1125,6 @@ function ItemList({ folders, notes, showLocation, selected, allSelected, onSelec
         </ul>
       )}
     </div>
-  )
-}
-
-function NameDialog({ state, onClose }: { state: null | { title: string; value: string; submit: (name: string) => Promise<void> }; onClose: () => void }) {
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (state) setName(state.value)
-  }, [state])
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!state || !name.trim()) return
-    setBusy(true)
-    try {
-      await state.submit(name.trim())
-      onClose()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>{state?.title}</DialogTitle>
-          </DialogHeader>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Folder name" aria-label="Folder name" autoFocus maxLength={200} />
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || !name.trim()}>
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
 
