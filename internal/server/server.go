@@ -211,6 +211,7 @@ func (s *Server) routes() {
 	s.mux.Handle("/mcp", s.mcpHandler())
 
 	s.mux.HandleFunc("GET /api/notes", s.handleListNotes)
+	s.mux.HandleFunc("GET /api/tree", s.handleTree)
 	s.mux.HandleFunc("GET /api/tags", s.handleTags)
 	s.mux.HandleFunc("GET /api/trash", s.handleTrash)
 	s.mux.HandleFunc("GET /api/audit", s.handleAudit)

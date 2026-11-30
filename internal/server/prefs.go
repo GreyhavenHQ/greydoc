@@ -10,6 +10,11 @@ var prefValues = map[string][]string{
 	"default_mode": {"live", "editor", "split", "preview"},
 	"live_style":   {"document", "obsidian"},
 	"paper_size":   {"a4", "letter"},
+	// list_view is how the home page shows documents and folders: rows or cards.
+	"list_view": {"list", "grid"},
+	// doc_tree and grid_view turn on the document tree and the grid view. Without a value they are off.
+	"doc_tree":  {"on", "off"},
+	"grid_view": {"on", "off"},
 }
 
 // handleSetPrefs merges the given preferences into the stored ones. An empty value removes the key.
