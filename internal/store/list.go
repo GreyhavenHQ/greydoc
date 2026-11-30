@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/greyhavenhq/greydoc/internal/notemeta"
 )
 
 // Viewer is who a list is for. Local sees everything.
@@ -36,16 +38,22 @@ type ListFilter struct {
 	// IDs restricts the list, for search results, and keeps their order.
 	IDs []string
 	// Title keeps the notes whose title contains every word of it, in any case.
-	Title  string
-	Sort   Sort
-	Limit  int
-	Offset int
+	Title string
+	Sort  Sort
+	// Preview adds the start of each note's text, for the page thumbnails of the grid view.
+	Preview bool
+	Limit   int
+	Offset  int
 }
 
 // Sort orders a list. SortVisited puts the notes the viewer opened last first, then the others by their last update.
+// SortTitle orders by title, as a folder tree does, so rows do not move when a document changes.
 type Sort string
 
-const SortVisited Sort = "visited"
+const (
+	SortVisited Sort = "visited"
+	SortTitle   Sort = "title"
+)
 
 // FolderRoot is the Folder filter for notes outside any folder.
 const FolderRoot = "root"
@@ -67,7 +75,15 @@ type NoteSummary struct {
 	FolderID     string   `json:"folder_id,omitempty"`
 	// FolderName is empty when the viewer cannot see the folder.
 	FolderName string `json:"folder_name,omitempty"`
+	// Preview is the start of the text without front matter, when the list asks for it.
+	Preview string `json:"preview,omitempty"`
 }
+
+// previewHead is how much text the query reads for a preview, and previewMax how much of the body a preview keeps.
+const (
+	previewHead = 4000
+	previewMax  = 1000
+)
 
 func viewerGroups(v Viewer) []string {
 	groups := append([]string{GroupEveryone}, v.Groups...)
@@ -173,8 +189,11 @@ func (s *Store) ListNotes(ctx context.Context, f ListFilter) ([]NoteSummary, err
 		where += ` AND LOWER(n.title) LIKE ? ESCAPE '\'`
 		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(w)+"%")
 	}
-	if f.Sort == SortVisited {
+	switch f.Sort {
+	case SortVisited:
 		order = "CASE WHEN v.visited_at IS NULL THEN 1 ELSE 0 END, v.visited_at DESC, n.updated_at DESC, n.id"
+	case SortTitle:
+		order = "LOWER(COALESCE(NULLIF(n.title, ''), 'Untitled')), n.id"
 	}
 	if f.IDs != nil {
 		if len(f.IDs) == 0 {
@@ -198,8 +217,12 @@ func (s *Store) ListNotes(ctx context.Context, f ListFilter) ([]NoteSummary, err
 		folderName = "CASE WHEN fo.id IN (" + vf + ") THEN fo.name ELSE '' END"
 		args = append(fargs, args...)
 	}
+	head := "''"
+	if f.Preview {
+		head = fmt.Sprintf("SUBSTR(n.content, 1, %d)", previewHead)
+	}
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT n.id, a.name, n.title, n.description, COALESCE(u.display_name, ''), COALESCE(n.owner_id, ''), n.updated_at,
-		COALESCE(v.visited_at, ''), COALESCE(v.pinned, 0), n.view_count, n.slides, COALESCE(n.folder_id, ''), `+folderName+`
+		COALESCE(v.visited_at, ''), COALESCE(v.pinned, 0), n.view_count, n.slides, COALESCE(n.folder_id, ''), `+folderName+`, `+head+`
 		FROM note n JOIN note_alias a ON a.note_id = n.id AND a.is_primary = 1
 		LEFT JOIN app_user u ON u.id = n.owner_id LEFT JOIN folder fo ON fo.id = n.folder_id `+join+`
 		WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`), args...)
@@ -210,9 +233,13 @@ func (s *Store) ListNotes(ctx context.Context, f ListFilter) ([]NoteSummary, err
 	for rows.Next() {
 		var n NoteSummary
 		var pinned, slides int
-		if err := rows.Scan(&n.ID, &n.PrimaryAlias, &n.Title, &n.Description, &n.OwnerName, &n.OwnerID, &n.UpdatedAt, &n.VisitedAt, &pinned, &n.ViewCount, &slides, &n.FolderID, &n.FolderName); err != nil {
+		var text string
+		if err := rows.Scan(&n.ID, &n.PrimaryAlias, &n.Title, &n.Description, &n.OwnerName, &n.OwnerID, &n.UpdatedAt, &n.VisitedAt, &pinned, &n.ViewCount, &slides, &n.FolderID, &n.FolderName, &text); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if f.Preview {
+			n.Preview = notemeta.Preview(text, previewMax)
 		}
 		n.Pinned = pinned == 1
 		n.Slides = slides == 1
