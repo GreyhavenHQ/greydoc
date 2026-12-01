@@ -968,10 +968,11 @@ export default function Editor() {
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col" style={{ '--doc-width': `${docWidthPx[width]}px` } as React.CSSProperties}>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-          <SidebarToggle />
+          <SidebarToggle className="-mr-1" />
+          {/* On a phone the tree button takes the place of the logo, so the header fits. The tree links home too. */}
           <Link
             to={note?.folder ? '/f/' + note.folder.id : '/'}
-            className="flex items-center"
+            className={cn('flex items-center', treeOn(me) && 'hidden sm:flex')}
             aria-label={note?.folder ? 'Back to ' + note.folder.name : 'All documents'}
             title={note?.folder ? 'Back to ' + note.folder.name : undefined}
           >

@@ -657,7 +657,7 @@ export default function Home() {
 
         {notes === null ? (
           layout === 'grid' ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] sm:gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-56 rounded-lg" />
               ))}
@@ -904,11 +904,11 @@ function ItemGrid({ folders, notes, showLocation, selected, allSelected, onSelec
                     checked={sel}
                     onCheckedChange={() => onSelect(key)}
                     aria-label={'Select ' + f.name}
-                    className={cn('absolute left-3 z-10 bg-background transition-opacity', sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
+                    className={cn('absolute left-3 z-10 bg-background transition-opacity', sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch-show')}
                   />
                   <Link to={'/f/' + f.id} draggable={moves ? false : undefined} className={cn(rowLink, 'flex-1')} title={f.name}>
                     <Folder
-                      className={cn('size-4 shrink-0 fill-muted-foreground/20 text-muted-foreground', sel || any ? 'opacity-0' : 'group-hover:opacity-0')}
+                      className={cn('size-4 shrink-0 fill-muted-foreground/20 text-muted-foreground', sel || any ? 'opacity-0' : 'group-hover:opacity-0 touch-hide')}
                     />
                     <span className="truncate font-medium">{f.name}</span>
                   </Link>
@@ -925,7 +925,8 @@ function ItemGrid({ folders, notes, showLocation, selected, allSelected, onSelec
       {notes.length > 0 && (
         <section aria-label="Documents">
           {folders.length > 0 && <h2 className="mb-2 text-sm font-medium text-muted-foreground">Documents</h2>}
-          <ul data-testid="note-list" className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+          {/* Two cards side by side on a phone, as Google Docs does. One card per row is too tall and its page too small. */}
+          <ul data-testid="note-list" className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] sm:gap-4">
             {notes.map((n) => {
               const key = noteKey(n.alias)
               const sel = selected.has(key)
@@ -953,13 +954,13 @@ function ItemGrid({ folders, notes, showLocation, selected, allSelected, onSelec
                       aria-label={'Select ' + noteTitle(n)}
                       className={cn(
                         'bg-background shadow-sm transition-opacity',
-                        sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+                        sel || any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch-show',
                       )}
                     />
                   </div>
                   <button
                     className={cn(
-                      'absolute top-2 right-2 z-10 rounded bg-background p-1 text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:text-primary focus-visible:opacity-100',
+                      'absolute top-2 right-2 z-10 rounded bg-background p-1 text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:text-primary focus-visible:opacity-100 touch-show',
                       n.pinned && 'text-primary opacity-100',
                     )}
                     aria-label={n.pinned ? 'Unpin' : 'Pin'}

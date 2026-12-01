@@ -10,6 +10,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Touch screens have no hover. A control that shows on hover shows there at all times (touch-show), and what it
+   covers hides (touch-hide). */
+@utility touch-show {
+  @media (hover: none) {
+    opacity: 1 !important;
+  }
+}
+@utility touch-hide {
+  @media (hover: none) {
+    opacity: 0 !important;
+  }
+}
+
 /* Greyhaven design tokens (vendored from the design system's Style Dictionary
    build, tokens/build/tokens-{light,dark}.css). Do not hand-tune colors here;
    re-vendor from the design system instead. */

@@ -324,3 +324,12 @@ test('Shared with me lists what others shared, with the owner, and its own menu'
   await expect(menu.getByRole('menuitem', { name: 'New folder' })).toHaveCount(0)
   await expect(menu.getByRole('menuitem', { name: 'Collapse all folders' })).toBeVisible()
 })
+
+test('on a phone the tree button takes the place of the logo, and the editor header fits', async ({ page }) => {
+  const { alias } = await makeTree(page)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/n/' + alias)
+  await expect(page.getByRole('button', { name: /Toggle the document tree/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Back to Tree box/ })).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

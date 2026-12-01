@@ -12,12 +12,12 @@ import { cn } from '@/lib/utils'
 const shortcut = isMac ? '⌘\\' : 'Ctrl+\\'
 
 // SidebarToggle shows or hides the document tree. It goes in the page header, left of the logo.
-export function SidebarToggle() {
+export function SidebarToggle({ className }: { className?: string }) {
   const { me } = useMe()
   const { open } = useSidebar()
   if (!me?.authenticated || !treeOn(me)) return null
   return (
-    <Button variant="ghost" size="icon" className="-ml-1 size-8" aria-label={`Toggle the document tree (${shortcut})`} title={`Documents (${shortcut})`} onClick={toggleSidebar} aria-pressed={open}>
+    <Button variant="ghost" size="icon" className={cn('-ml-1 size-8', className)} aria-label={`Toggle the document tree (${shortcut})`} title={`Documents (${shortcut})`} onClick={toggleSidebar} aria-pressed={open}>
       <PanelLeft className="size-4" />
     </Button>
   )

@@ -557,8 +557,9 @@ export function DocTree({ selected, reveal, onNavigate }: DocTreeProps) {
                     type="button"
                     tabIndex={-1}
                     aria-label={'Actions for ' + label}
-                    // The button floats over the end of the name on hover, so it takes no width from deep rows.
-                    className="absolute right-1 rounded bg-background p-0.5 text-muted-foreground opacity-0 shadow-sm group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-foreground"
+                    // The button floats over the end of the name on hover, so it takes no width from deep rows. Touch
+                    // screens have no hover, so it shows there at all times (touch-show).
+                    className="absolute right-1 rounded bg-background p-0.5 text-muted-foreground opacity-0 shadow-sm group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-foreground touch-show"
                     onClick={(e) => {
                       const rc = e.currentTarget.getBoundingClientRect()
                       openMenuAt(r, rc.left, rc.bottom + 4)
