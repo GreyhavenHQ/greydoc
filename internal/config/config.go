@@ -36,6 +36,8 @@ type Config struct {
 	AdminGroup string
 	// TrashRetention is how long a note stays in the trash before it is deleted for good.
 	TrashRetention time.Duration
+	// SnapshotMax is the default and the highest snapshot maximum of a note.
+	SnapshotMax int
 
 	// GuestMax caps what a signed-out visitor can get in OIDC mode: deny, read, comment or write.
 	GuestMax string
@@ -85,6 +87,7 @@ func FromEnv() Config {
 		SessionTTL:        envDuration("GREYDOC_SESSION_TTL", 7*24*time.Hour),
 		AdminGroup:        envStr("GREYDOC_ADMIN_GROUP", ""),
 		TrashRetention:    envDuration("GREYDOC_TRASH_RETENTION", 30*24*time.Hour),
+		SnapshotMax:       envInt("GREYDOC_SNAPSHOT_MAX", 100),
 		GuestMax:          envStr("GREYDOC_GUEST_MAX", "write"),
 		DefaultEveryone:   envStr("GREYDOC_DEFAULT_EVERYONE", "deny"),
 		DefaultSignedIn:   envStr("GREYDOC_DEFAULT_SIGNED_IN", "deny"),
