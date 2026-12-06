@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { StructureDiffView } from '@/components/StructureDiff'
 import { DiffView } from '@/components/DiffView'
+import { SideBySideDiff } from '@/components/SideBySideDiff'
 import { api, ApiError, withShare } from '@/lib/api'
 import { sourceLabel, type Source } from '@/lib/authors'
 import { PersonAvatar } from '@/components/PersonAvatar'
@@ -322,11 +323,13 @@ function SnapshotRow({
   const [view, setView] = useState<'text' | 'structure'>('text')
   const [diff, setDiff] = useState<SnapshotDiff | null>(null)
   const [label, setLabel] = useState('')
+  const [sides, setSides] = useState<[string, string]>(['', ''])
   const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e))
   const load = async (target: string) => {
     if (target === 'current') {
       setDiff(await snapshotDiff(alias, snap.id))
       setLabel('Changes since this snapshot')
+      setSides([snapshotTitle(snap), 'Current text'])
       return
     }
     const other = others.find((o) => o.id === target)
@@ -335,6 +338,7 @@ function SnapshotRow({
     const [older, newer] = other.created_at < snap.created_at ? [other, snap] : [snap, other]
     setDiff(await snapshotDiff(alias, older.id, 'snapshot:' + newer.id))
     setLabel(`Changes from “${snapshotTitle(older)}” to “${snapshotTitle(newer)}”`)
+    setSides([snapshotTitle(older), snapshotTitle(newer)])
   }
   const toggle = async () => {
     if (!open) {
@@ -446,7 +450,7 @@ function SnapshotRow({
                   <span className="text-emerald-600">+{diff.added}</span>
                   <span className="text-red-600">−{diff.removed}</span>
                 </div>
-                <DiffView patch={diff.patch} />
+                <SideBySideDiff older={diff.base} newer={diff.other} olderLabel={sides[0]} newerLabel={sides[1]} />
               </>
             ) : (
               <StructureDiffView older={diff.base} newer={diff.other} />
@@ -508,7 +512,7 @@ export function Timeline({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg lg:max-w-2xl">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <History className="size-4" /> Timeline

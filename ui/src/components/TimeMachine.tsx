@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Columns2, RotateCcw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DiffView } from '@/components/DiffView'
+import { SideBySideDiff } from '@/components/SideBySideDiff'
 import { StructureDiffView } from '@/components/StructureDiff'
 import { Preview } from '@/render/Preview'
 import { api, withShare } from '@/lib/api'
@@ -186,7 +186,7 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                 })}
               </div>
               {diffOpen && selected && (
-                <div className="absolute inset-y-4 right-4 z-[200] flex w-[min(520px,calc(100%-2rem))] flex-col rounded-lg border bg-background text-foreground shadow-2xl" data-testid="tm-diff">
+                <div className="absolute inset-y-4 right-4 z-[200] flex w-[min(760px,calc(100%-2rem))] flex-col rounded-lg border bg-background text-foreground shadow-2xl" data-testid="tm-diff">
                   <div className="flex items-center gap-2 border-b px-3 py-2">
                     <span className="truncate text-sm font-medium">Changes since “{snapshotTitle(selected)}”</span>
                     <Tabs value={diffView} onValueChange={(v) => setDiffView(v as 'structure' | 'text')} className="ml-auto">
@@ -211,7 +211,7 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                     ) : diffView === 'structure' ? (
                       <StructureDiffView older={diff.base} newer={diff.other} />
                     ) : (
-                      <DiffView patch={diff.patch} />
+                      <SideBySideDiff older={diff.base} newer={diff.other} olderLabel={snapshotTitle(selected)} newerLabel="Now" />
                     )}
                   </div>
                 </div>
