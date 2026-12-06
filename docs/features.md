@@ -152,6 +152,8 @@ Turn on Settings, **Snapshots**. A snapshot keeps a full copy of the document at
 - **Snapshot settings** in the **...** menu sets an automatic schedule for the document: every hour, day or week, or a custom number of minutes (at least 5). The schedule takes a snapshot only when the text changed since the latest snapshot. It does not take snapshots of a document in the trash.
 - The same dialog sets the maximum number of snapshots of the document. At the maximum, a new snapshot deletes the oldest automatic snapshot. If all the snapshots are manual, greydoc refuses a new one until someone deletes a snapshot. A lower maximum deletes the oldest snapshots, automatic ones first, after you confirm. `GREYDOC_SNAPSHOT_MAX` sets the default and the highest value.
 - Snapshots show in the timeline. Open one to see the changes since the snapshot, then restore, rename or delete it. A restore replaces the whole text and shows in the timeline as a restore.
+- **Compare with** picks the current text or another snapshot. Two snapshots always compare from the older one to the newer one.
+- **Text** shows a line diff. **Structure** compares the document block by block: sections and blocks that were added, removed, changed, renamed or moved, with the changed words marked inside a changed block. Unchanged blocks fold into a count. A removed block and an added block count as one changed block when they have the same type and mostly the same words.
 
 People with edit access can take, rename, delete and restore snapshots, and change the settings. People with view access see them. The setting changes only what you see: automatic snapshots continue when it is off.
 
