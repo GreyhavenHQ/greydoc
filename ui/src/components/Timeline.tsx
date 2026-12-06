@@ -4,6 +4,9 @@ import { toast } from 'sonner'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { StructureDiffView } from '@/components/StructureDiff'
 import { api, ApiError, withShare } from '@/lib/api'
 import { sourceLabel, type Source } from '@/lib/authors'
 import { PersonAvatar } from '@/components/PersonAvatar'
@@ -315,20 +318,61 @@ function RevisionRow({ alias, rev, canRestore, onRestored }: { alias: string; re
   )
 }
 
-function SnapshotRow({ alias, snap, canRestore, onChanged }: { alias: string; snap: Snapshot; canRestore: boolean; onChanged: () => void }) {
+// compareLabel names another snapshot in the "Compare with" list.
+function compareLabel(o: Snapshot) {
+  return (o.kind === 'interval' ? 'Automatic: ' : '') + snapshotTitle(o)
+}
+
+function SnapshotRow({
+  alias,
+  snap,
+  others,
+  canRestore,
+  onChanged,
+}: {
+  alias: string
+  snap: Snapshot
+  others: Snapshot[]
+  canRestore: boolean
+  onChanged: () => void
+}) {
   const [open, setOpen] = useState(false)
+  const [against, setAgainst] = useState('current')
+  const [view, setView] = useState<'text' | 'structure'>('text')
   const [diff, setDiff] = useState<SnapshotDiff | null>(null)
+  const [label, setLabel] = useState('')
   const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e))
+  const load = async (target: string) => {
+    if (target === 'current') {
+      setDiff(await snapshotDiff(alias, snap.id))
+      setLabel('Changes since this snapshot')
+      return
+    }
+    const other = others.find((o) => o.id === target)
+    if (!other) return
+    // The diff always goes from the older snapshot to the newer one.
+    const [older, newer] = other.created_at < snap.created_at ? [other, snap] : [snap, other]
+    setDiff(await snapshotDiff(alias, older.id, 'snapshot:' + newer.id))
+    setLabel(`Changes from “${snapshotTitle(older)}” to “${snapshotTitle(newer)}”`)
+  }
   const toggle = async () => {
     if (!open) {
       try {
-        setDiff(await snapshotDiff(alias, snap.id))
+        await load(against)
       } catch (e) {
         fail(e)
         return
       }
     }
     setOpen(!open)
+  }
+  const compareWith = async (target: string) => {
+    setAgainst(target)
+    try {
+      await load(target)
+    } catch (e) {
+      fail(e)
+    }
   }
   const restore = async () => {
     if (!confirm('Replace the current text with this snapshot? The change is recorded in the timeline.')) return
@@ -361,6 +405,7 @@ function SnapshotRow({ alias, snap, canRestore, onChanged }: { alias: string; sn
     }
   }
   const auto = snap.kind === 'interval'
+  const sameAsCurrent = against === 'current' && diff !== null && !diff.patch
   return (
     <li className="relative flex gap-3 pb-5" data-testid="timeline-snapshot">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300">
@@ -384,21 +429,50 @@ function SnapshotRow({ alias, snap, canRestore, onChanged }: { alias: string; sn
         </button>
         {open && diff && (
           <div data-testid="snapshot-diff">
-            {diff.patch ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Select value={against} onValueChange={compareWith}>
+                <SelectTrigger size="sm" className="h-7 max-w-full min-w-0 flex-1 text-xs" aria-label="Compare with">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="current">Compare with the current text</SelectItem>
+                  {others.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      Compare with {compareLabel(o)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Tabs value={view} onValueChange={(v) => setView(v as 'text' | 'structure')}>
+                <TabsList className="h-7">
+                  <TabsTrigger value="text" className="px-2 text-xs">
+                    Text
+                  </TabsTrigger>
+                  <TabsTrigger value="structure" className="px-2 text-xs">
+                    Structure
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+            {sameAsCurrent ? (
+              <p className="mt-2 text-xs text-muted-foreground">The current text is the same as this snapshot.</p>
+            ) : !diff.patch ? (
+              <p className="mt-2 text-xs text-muted-foreground">The two snapshots have the same text.</p>
+            ) : view === 'text' ? (
               <>
-                <div className="mt-2 flex gap-2 text-xs text-muted-foreground">
-                  <span>Changes since this snapshot:</span>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  <span>{label}:</span>
                   <span className="text-emerald-600">+{diff.added}</span>
                   <span className="text-red-600">−{diff.removed}</span>
                 </div>
                 <DiffView patch={diff.patch} />
               </>
             ) : (
-              <p className="mt-2 text-xs text-muted-foreground">The current text is the same as this snapshot.</p>
+              <StructureDiffView older={diff.base} newer={diff.other} />
             )}
             {canRestore && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {diff.patch && (
+                {!sameAsCurrent && (
                   <Button size="sm" variant="outline" className="h-7" onClick={restore}>
                     <RotateCcw className="size-3.5" /> Restore this snapshot
                   </Button>
@@ -448,6 +522,7 @@ export function Timeline({
     const t = setInterval(load, 20_000)
     return () => clearInterval(t)
   }, [open, load, refreshKey])
+  const allSnapshots = (data?.entries ?? []).flatMap((e) => (e.snapshot ? [e.snapshot] : []))
   const entries = (data?.entries ?? []).filter((e) => snapshots || (e.kind !== 'snapshot' && !e.event?.kind.startsWith('snapshot.')))
 
   return (
@@ -468,7 +543,14 @@ export function Timeline({
           <ol className="flex flex-col" data-testid="timeline">
             {entries.map((e) =>
               e.snapshot ? (
-                <SnapshotRow key={'s' + e.snapshot.id} alias={alias} snap={e.snapshot} canRestore={canRestore} onChanged={load} />
+                <SnapshotRow
+                  key={'s' + e.snapshot.id}
+                  alias={alias}
+                  snap={e.snapshot}
+                  others={allSnapshots.filter((o) => o.id !== e.snapshot!.id)}
+                  canRestore={canRestore}
+                  onChanged={load}
+                />
               ) : e.revision ? (
                 <RevisionRow key={'r' + e.revision.id} alias={alias} rev={e.revision} canRestore={canRestore} onRestored={load} />
               ) : e.event ? (

@@ -203,6 +203,24 @@ export function headingsOf(src: string): Heading[] {
   return out
 }
 
+export interface TopBlock {
+  type: string
+  tag: string
+  // start and end are the source lines of the block in body, end exclusive.
+  start: number
+  end: number
+}
+
+// topBlocks lists the top-level blocks of a note body, as the renderer parses them, with their source lines.
+export function topBlocks(body: string): TopBlock[] {
+  const out: TopBlock[] = []
+  for (const t of md.parse(body, {})) {
+    if (t.level !== 0 || t.nesting === -1 || !t.map) continue
+    out.push({ type: t.type, tag: t.tag, start: t.map[0], end: t.map[1] })
+  }
+  return out
+}
+
 export function renderInline(src: string): string {
   return DOMPurify.sanitize(md.renderInline(src), purifyConfig) as string
 }
