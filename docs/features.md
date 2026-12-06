@@ -144,6 +144,17 @@ An agent can add images and PDF files to a document. It asks greydoc for a one-t
 
 **Timeline** in the **...** menu opens the history of the document. It lists edit sessions, comments, suggestions and permission changes, with the person and the source of each. Open an entry to see the diff, or restore an older version. For an AI suggestion, the entry shows the action that you picked, your own words, and the model. **Show the full prompt** shows the exact text sent to the model.
 
+### Snapshots
+
+Turn on Settings, **Snapshots**. A snapshot keeps a full copy of the document at one moment. It stays until someone deletes it.
+
+- **Take snapshot** in the **...** menu takes one now. The name is optional. Without a name, the snapshot shows its date and time.
+- **Snapshot settings** in the **...** menu sets an automatic schedule for the document: every hour, day or week, or a custom number of minutes (at least 5). The schedule takes a snapshot only when the text changed since the latest snapshot. It does not take snapshots of a document in the trash.
+- The same dialog sets the maximum number of snapshots of the document. At the maximum, a new snapshot deletes the oldest automatic snapshot. If all the snapshots are manual, greydoc refuses a new one until someone deletes a snapshot. A lower maximum deletes the oldest snapshots, automatic ones first, after you confirm. `GREYDOC_SNAPSHOT_MAX` sets the default and the highest value.
+- Snapshots show in the timeline. Open one to see the changes since the snapshot, then restore, rename or delete it. A restore replaces the whole text and shows in the timeline as a restore.
+
+People with edit access can take, rename, delete and restore snapshots, and change the settings. People with view access see them. The setting changes only what you see: automatic snapshots continue when it is off.
+
 ### Audit log
 
 The **Audit log** in the account menu lists every recorded action on the server. That includes every MCP call, with its tool, arguments, client and duration. A summary shows agent use by tool, client and person.

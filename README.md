@@ -64,6 +64,7 @@ docker compose up -d greydoc
 | Suggest | Select text, right-click it, press "Suggest". People with comment access suggest each time they type. |
 | AI | Select text, press "AI", and type what to do, or pick a preset: fix spelling and grammar, make it clearer, make it shorter, make a diagram. Presets are set server-wide with `GREYDOC_AI_ACTIONS`. The answer is a suggestion. |
 | History | The clock button opens the timeline. Open a revision to see its diff or restore it. Open a suggestion or comment event to see it, accept or reject it, or jump to it in the document. An AI suggestion shows the request and, on demand, the full prompt sent to the model. |
+| Snapshots | Turn on Settings, "Snapshots". Menu, "Take snapshot" keeps a copy of the text. "Snapshot settings" sets an automatic schedule, which takes a snapshot only when the text changed, and the maximum number of snapshots. The timeline shows each snapshot with its changes since then, and restores it. See [docs/features.md](docs/features.md#snapshots). |
 | Who wrote what | The people button colors text by author. Dashed underline means AI-assisted. Dotted means agent. |
 | Slides | Menu, "Slide mode". `---` starts a slide, `----` a vertical slide, `note:` starts speaker notes. Escape shows all slides, D switches between light and dark. |
 | Download | Menu, "Download Markdown" or "Download HTML". The HTML file has no scripts and includes the diagrams. |

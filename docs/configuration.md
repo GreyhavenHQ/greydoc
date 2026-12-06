@@ -66,6 +66,7 @@ View-only links work for guests whatever these values are.
 | `GREYDOC_MAX_UPLOAD_BYTES` | `10485760` | Largest upload. Images and PDF files only. |
 | `GREYDOC_ROOM_SAVE_INTERVAL` | `5s` | How often an open document is saved while people type. |
 | `GREYDOC_ROOM_IDLE_GRACE` | `10s` | How long a document stays loaded after the last person leaves. |
+| `GREYDOC_SNAPSHOT_MAX` | `100` | The default maximum number of snapshots of a document, and the highest maximum that a person can set. Each snapshot is a full copy of the text. |
 
 ## AI
 
