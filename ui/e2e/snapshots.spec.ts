@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test'
+import { baseline } from './prefs'
+
+test.beforeEach(async ({ request }) => {
+  await request.patch('/api/me/prefs', { data: { snapshots: 'on' } })
+})
+test.afterEach(async ({ request }) => {
+  await request.patch('/api/me/prefs', { data: { ...baseline, snapshots: '' } })
+})
+
+const newNote = async (request: import('@playwright/test').APIRequestContext, text: string) =>
+  (await (await request.post('/api/notes', { data: { content: text } })).json()).alias as string
+
+test('take a snapshot, compare it with the current text and restore it', async ({ page, request }) => {
+  const alias = await newNote(request, '# Plan\n')
+  await page.goto('/n/' + alias)
+  const content = page.locator('[data-testid=editor] .cm-content')
+  await expect(content).toContainText('# Plan')
+
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Take snapshot' }).click()
+  await page.getByLabel('Name (optional)').fill('First draft')
+  await page.getByTestId('take-snapshot').getByRole('button', { name: 'Take snapshot' }).click()
+  await expect(page.getByText('Snapshot taken')).toBeVisible()
+
+  await content.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('\nA new line')
+  await expect(content).toContainText('A new line')
+
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Timeline' }).click()
+  const row = page.getByTestId('timeline-snapshot').filter({ hasText: 'First draft' })
+  await row.getByRole('button', { name: /First draft/ }).click()
+  await expect(row.getByTestId('snapshot-diff')).toContainText('+A new line')
+  page.once('dialog', (d) => d.accept())
+  await row.getByRole('button', { name: 'Restore this snapshot' }).click()
+  await expect(content).not.toContainText('A new line')
+  await expect(page.getByTestId('timeline')).toContainText('restored the snapshot “First draft”')
+})
+
+test('snapshot settings set the schedule and the maximum', async ({ page, request }) => {
+  const alias = await newNote(request, 'text\n')
+  for (const name of ['a', 'b', 'c']) await request.post(`/api/notes/${alias}/snapshots`, { data: { name } })
+  await page.goto('/n/' + alias)
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Snapshot settings' }).click()
+  const dialog = page.getByTestId('snapshot-settings')
+  await expect(dialog.getByTestId('snapshot-usage')).toContainText('3 of 100 used')
+  await dialog.getByLabel('Automatic snapshots').click()
+  await page.getByRole('option', { name: 'Every day' }).click()
+  await dialog.getByLabel('Maximum number of snapshots').fill('2')
+  await expect(dialog).toContainText('Saving deletes the 1 oldest snapshot.')
+  page.once('dialog', (d) => d.accept())
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  const r = await (await request.get(`/api/notes/${alias}/snapshots`)).json()
+  expect(r.settings).toMatchObject({ interval_seconds: 86400, max: 2 })
+  expect(r.snapshots.map((s: { name: string }) => s.name)).toEqual(['c', 'b'])
+})
+
+test('with the preference off there are no snapshot items', async ({ page, request }) => {
+  await request.patch('/api/me/prefs', { data: { snapshots: 'off' } })
+  const alias = await newNote(request, 'text\n')
+  await request.post(`/api/notes/${alias}/snapshots`, { data: { name: 'hidden' } })
+  await page.goto('/n/' + alias)
+  await page.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Take snapshot' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Timeline' }).click()
+  await expect(page.getByTestId('timeline')).toContainText('created the document')
+  await expect(page.getByTestId('timeline-snapshot')).toHaveCount(0)
+})

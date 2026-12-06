@@ -1,5 +1,6 @@
 import type { Source } from '@/lib/authors'
 import { shortDateTime } from '@/lib/time'
+import { intervalLabel } from '@/lib/snapshots'
 
 export interface AuditEvent {
   id: string
@@ -90,6 +91,20 @@ export function describe(e: AuditEvent): string {
       return `removed the address /${d.alias}`
     case 'revision.restore':
       return `restored the version from ${shortDateTime(String(d.at))}`
+    case 'snapshot.create':
+      return d.name ? `took the snapshot “${d.name}”` : d.kind === 'interval' ? 'took an automatic snapshot' : 'took a snapshot'
+    case 'snapshot.restore':
+      return d.name ? `restored the snapshot “${d.name}”` : `restored the snapshot from ${shortDateTime(String(d.at))}`
+    case 'snapshot.rename':
+      return d.name ? `renamed a snapshot to “${d.name}”` : 'removed the name of a snapshot'
+    case 'snapshot.delete':
+      return d.name ? `deleted the snapshot “${d.name}”` : `deleted the snapshot from ${shortDateTime(String(d.at))}`
+    case 'snapshot.prune':
+      return `deleted the ${d.kind === 'interval' ? 'automatic ' : ''}snapshot from ${shortDateTime(String(d.at))} to stay under the maximum`
+    case 'snapshot.settings': {
+      const every = Number(d.interval_seconds) > 0 ? `automatic snapshots ${intervalLabel(Number(d.interval_seconds)).toLowerCase()}` : 'no automatic snapshots'
+      return `set ${every}, at most ${d.max} snapshots`
+    }
     case 'comment.create':
       return `commented: “${String(d.excerpt ?? '')}”`
     case 'comment.reply':

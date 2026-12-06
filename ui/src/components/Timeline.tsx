@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Bot, ChevronDown, Cog, ChevronRight, History, RotateCcw, Sparkles } from 'lucide-react'
+import { Bot, Camera, ChevronDown, Cog, ChevronRight, History, Pencil, RotateCcw, Sparkles, Timer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { PersonAvatar } from '@/components/PersonAvatar'
 import { relativeTime, shortDateTime } from '@/lib/time'
 import { describe, type AuditEvent as Event } from '@/lib/events'
 import { cn } from '@/lib/utils'
+import { deleteSnapshot, renameSnapshot, restoreSnapshot, snapshotDiff, snapshotTitle, type Snapshot, type SnapshotDiff } from '@/lib/snapshots'
 
 interface Author {
   user_id: string
@@ -30,9 +31,10 @@ interface Revision {
 }
 
 interface Entry {
-  kind: 'revision' | 'event'
+  kind: 'revision' | 'snapshot' | 'event'
   at: string
   revision?: Revision
+  snapshot?: Snapshot
   event?: Event
 }
 
@@ -313,12 +315,116 @@ function RevisionRow({ alias, rev, canRestore, onRestored }: { alias: string; re
   )
 }
 
+function SnapshotRow({ alias, snap, canRestore, onChanged }: { alias: string; snap: Snapshot; canRestore: boolean; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [diff, setDiff] = useState<SnapshotDiff | null>(null)
+  const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e))
+  const toggle = async () => {
+    if (!open) {
+      try {
+        setDiff(await snapshotDiff(alias, snap.id))
+      } catch (e) {
+        fail(e)
+        return
+      }
+    }
+    setOpen(!open)
+  }
+  const restore = async () => {
+    if (!confirm('Replace the current text with this snapshot? The change is recorded in the timeline.')) return
+    try {
+      await restoreSnapshot(alias, snap.id)
+      toast.success('Snapshot restored')
+      setOpen(false)
+      onChanged()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const rename = async () => {
+    const name = prompt('Snapshot name', snap.name)
+    if (name === null) return
+    try {
+      await renameSnapshot(alias, snap.id, name)
+      onChanged()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const remove = async () => {
+    if (!confirm(`Delete the snapshot “${snapshotTitle(snap)}”? This cannot be undone.`)) return
+    try {
+      await deleteSnapshot(alias, snap.id)
+      onChanged()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const auto = snap.kind === 'interval'
+  return (
+    <li className="relative flex gap-3 pb-5" data-testid="timeline-snapshot">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300">
+        {auto ? <Timer className="size-4" /> : <Camera className="size-4" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <button className="flex w-full items-start gap-1 text-left" onClick={toggle} aria-expanded={open}>
+          {open ? <ChevronDown className="mt-0.5 size-4 shrink-0" /> : <ChevronRight className="mt-0.5 size-4 shrink-0" />}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="font-medium">{snapshotTitle(snap)}</span>
+              <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-medium">
+                {auto ? 'Automatic snapshot' : 'Snapshot'}
+              </Badge>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              <span title={shortDateTime(snap.created_at)}>{relativeTime(snap.created_at)}</span>
+              {!auto && snap.created_by_name ? ` · ${snap.created_by_name}` : ''}
+            </div>
+          </div>
+        </button>
+        {open && diff && (
+          <div data-testid="snapshot-diff">
+            {diff.patch ? (
+              <>
+                <div className="mt-2 flex gap-2 text-xs text-muted-foreground">
+                  <span>Changes since this snapshot:</span>
+                  <span className="text-emerald-600">+{diff.added}</span>
+                  <span className="text-red-600">−{diff.removed}</span>
+                </div>
+                <DiffView patch={diff.patch} />
+              </>
+            ) : (
+              <p className="mt-2 text-xs text-muted-foreground">The current text is the same as this snapshot.</p>
+            )}
+            {canRestore && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {diff.patch && (
+                  <Button size="sm" variant="outline" className="h-7" onClick={restore}>
+                    <RotateCcw className="size-3.5" /> Restore this snapshot
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" className="h-7" onClick={rename}>
+                  <Pencil className="size-3.5" /> Rename
+                </Button>
+                <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={remove}>
+                  <Trash2 className="size-3.5" /> Delete
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  )
+}
+
 export function Timeline({
   alias,
   open,
   onOpenChange,
   canRestore,
   refreshKey,
+  snapshots,
   onShow,
   onChanged,
 }: {
@@ -327,6 +433,8 @@ export function Timeline({
   onOpenChange: (o: boolean) => void
   canRestore: boolean
   refreshKey: number
+  // snapshots shows snapshot entries and events. It follows the "snapshots" preference.
+  snapshots: boolean
   onShow: (id: string) => void
   onChanged: () => void
 }) {
@@ -340,6 +448,7 @@ export function Timeline({
     const t = setInterval(load, 20_000)
     return () => clearInterval(t)
   }, [open, load, refreshKey])
+  const entries = (data?.entries ?? []).filter((e) => snapshots || (e.kind !== 'snapshot' && !e.event?.kind.startsWith('snapshot.')))
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -357,8 +466,10 @@ export function Timeline({
             </div>
           )}
           <ol className="flex flex-col" data-testid="timeline">
-            {data?.entries.map((e) =>
-              e.revision ? (
+            {entries.map((e) =>
+              e.snapshot ? (
+                <SnapshotRow key={'s' + e.snapshot.id} alias={alias} snap={e.snapshot} canRestore={canRestore} onChanged={load} />
+              ) : e.revision ? (
                 <RevisionRow key={'r' + e.revision.id} alias={alias} rev={e.revision} canRestore={canRestore} onRestored={load} />
               ) : e.event ? (
                 <EventRow
@@ -379,7 +490,7 @@ export function Timeline({
               ) : null,
             )}
           </ol>
-          {data && data.entries.length === 0 && <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>}
+          {data && entries.length === 0 && <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>}
         </div>
       </SheetContent>
     </Sheet>

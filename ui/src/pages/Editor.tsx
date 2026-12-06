@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { EditorView } from '@codemirror/view'
 import {
+  Camera,
   Columns2,
   Copy,
   Download,
@@ -19,6 +20,7 @@ import {
   Presentation,
   ScrollText,
   Share2,
+  Timer,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -46,6 +48,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ShareDialog } from '@/components/ShareDialog'
 import { AddressDialog } from '@/components/AddressDialog'
 import { Timeline } from '@/components/Timeline'
+import { SnapshotSettingsDialog, TakeSnapshotDialog } from '@/components/Snapshots'
 import { CommentsPanel, type Draft, type Suggestion, type Thread } from '@/components/CommentsPanel'
 import { SuggestComposer, type SuggestDraft } from '@/components/SuggestComposer'
 import { AiMenu } from '@/components/AiMenu'
@@ -203,6 +206,8 @@ export default function Editor() {
   const [addressOpen, setAddressOpen] = useState(false)
   const [timelineOpen, setTimelineOpen] = useState(false)
   const [timelineKey, setTimelineKey] = useState(0)
+  const [takeSnapshotOpen, setTakeSnapshotOpen] = useState(false)
+  const [snapshotSettingsOpen, setSnapshotSettingsOpen] = useState(false)
   const [showAuthors, setShowAuthors] = useState(false)
   const [clients, setClientsState] = useState<NoteClient[]>([])
   const [rawThreads, setRawThreads] = useState<Thread[]>([])
@@ -343,6 +348,7 @@ export default function Editor() {
 
   const canEdit = atLeast(level, 'write')
   const isOwner = level === 'full'
+  const snapshotsOn = me?.prefs?.snapshots === 'on'
   const title = useMemo(() => extractTitle(text) || note?.title || 'Untitled', [text, note])
 
   useEffect(() => {
@@ -1062,6 +1068,16 @@ export default function Editor() {
               <DropdownMenuItem onSelect={() => setTimelineOpen(true)}>
                 <History className="size-4" /> Timeline
               </DropdownMenuItem>
+              {snapshotsOn && canEdit && (
+                <>
+                  <DropdownMenuItem onSelect={() => setTakeSnapshotOpen(true)}>
+                    <Camera className="size-4" /> Take snapshot
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setSnapshotSettingsOpen(true)}>
+                    <Timer className="size-4" /> Snapshot settings
+                  </DropdownMenuItem>
+                </>
+              )}
               {atLeast(level, 'comment') && (
                 <>
                   <DropdownMenuCheckboxItem
@@ -1309,12 +1325,19 @@ export default function Editor() {
         </main>
         <ShareDialog alias={note.alias} isOwner={isOwner} open={shareOpen} onOpenChange={setShareOpen} />
         {isOwner && <AddressDialog note={note} open={addressOpen} onOpenChange={setAddressOpen} onChanged={applyAlias} />}
+        {snapshotsOn && canEdit && (
+          <>
+            <TakeSnapshotDialog alias={note.alias} open={takeSnapshotOpen} onOpenChange={setTakeSnapshotOpen} onTaken={() => setTimelineKey((k) => k + 1)} />
+            <SnapshotSettingsDialog alias={note.alias} open={snapshotSettingsOpen} onOpenChange={setSnapshotSettingsOpen} onSaved={() => setTimelineKey((k) => k + 1)} />
+          </>
+        )}
         <Timeline
           alias={note.alias}
           open={timelineOpen}
           onOpenChange={setTimelineOpen}
           canRestore={canEdit}
           refreshKey={timelineKey}
+          snapshots={snapshotsOn}
           onShow={(id) => {
             setCommentsOpen(true)
             if (mode === 'view') setMode(defaultEditMode)

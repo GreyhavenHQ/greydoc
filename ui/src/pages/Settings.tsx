@@ -133,6 +133,35 @@ function EditorPrefs() {
   )
 }
 
+// SnapshotPrefs turns the snapshot feature on for this account: the buttons, the timeline entries and the views.
+function SnapshotPrefs() {
+  const { me, reload } = useMe()
+  return (
+    <Card data-testid="snapshot-prefs">
+      <CardHeader>
+        <CardTitle>Snapshots</CardTitle>
+        <CardDescription>A snapshot keeps a copy of a document at one moment. You can compare a document with its snapshots and restore one.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5 text-sm">
+        <Choice
+          label="Snapshots"
+          hint="On shows “Take snapshot” and “Snapshot settings” in the document menu, and the snapshots in the timeline. Snapshots that a schedule takes continue when this is off."
+          value={me?.prefs?.snapshots ?? 'off'}
+          options={[
+            ['off', 'Off'],
+            ['on', 'On'],
+          ]}
+          onChange={(v) =>
+            setPrefs({ snapshots: v })
+              .then(reload)
+              .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
+          }
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
 // ExportPrefs is the export card. The paper size applies to the PDF and the Word file.
 function ExportPrefs() {
   const { me, reload } = useMe()
@@ -204,6 +233,7 @@ export default function Settings() {
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <EditorPrefs />
+        <SnapshotPrefs />
         <ExportPrefs />
         <Card>
           <CardHeader>
