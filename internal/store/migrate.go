@@ -50,6 +50,9 @@ var migrations = []migration{
 	}},
 	addColumn("011_note_alias_custom", "note_alias", "custom", "INTEGER NOT NULL DEFAULT 0"),
 	addColumn("012_user_prefs", "app_user", "prefs", "TEXT NOT NULL DEFAULT '{}'"),
+	addColumn("013_note_snapshot_interval", "note", "snapshot_interval", "INTEGER NOT NULL DEFAULT 0"),
+	addColumn("014_note_snapshot_max", "note", "snapshot_max", "INTEGER NOT NULL DEFAULT 0"),
+	addColumn("015_note_next_snapshot_at", "note", "next_snapshot_at", "TEXT"),
 }
 
 // dropNamedGroupGrants deletes grants to OIDC groups and records each one in the note history.

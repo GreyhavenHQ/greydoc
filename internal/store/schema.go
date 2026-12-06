@@ -98,7 +98,12 @@ CREATE TABLE IF NOT EXISTS note (
     folder_id TEXT REFERENCES folder(id) ON DELETE SET NULL,
     trashed_with TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    -- snapshot_interval is the seconds between interval snapshots, 0 for none.
+    -- snapshot_max 0 means the server default. next_snapshot_at is when the next interval snapshot is due.
+    snapshot_interval INTEGER NOT NULL DEFAULT 0,
+    snapshot_max INTEGER NOT NULL DEFAULT 0,
+    next_snapshot_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_note_updated ON note(updated_at);
 CREATE INDEX IF NOT EXISTS idx_note_owner ON note(owner_id);
@@ -195,6 +200,20 @@ CREATE TABLE IF NOT EXISTS note_revision (
     ended_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_note_revision_note ON note_revision(note_id, id);
+-- A snapshot is a full copy of the text that a person took, or that the interval schedule took.
+-- It stays until someone deletes it or the note's snapshot maximum prunes it.
+CREATE TABLE IF NOT EXISTS note_snapshot (
+    id TEXT PRIMARY KEY,
+    note_id TEXT NOT NULL REFERENCES note(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    text_hash TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_by_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_note_snapshot_note ON note_snapshot(note_id, created_at);
 -- Anchors are Yjs relative positions so threads follow the text while others edit.
 CREATE TABLE IF NOT EXISTS comment_thread (
     id TEXT PRIMARY KEY,
