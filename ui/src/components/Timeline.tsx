@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { StructureDiffView } from '@/components/StructureDiff'
+import { DiffView } from '@/components/DiffView'
 import { api, ApiError, withShare } from '@/lib/api'
 import { sourceLabel, type Source } from '@/lib/authors'
 import { PersonAvatar } from '@/components/PersonAvatar'
@@ -53,26 +54,6 @@ export function SourceBadge({ source }: { source: Source }) {
     <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[10px] font-medium">
       <Icon className="size-3" /> {sourceLabel[source]}
     </Badge>
-  )
-}
-
-function DiffView({ patch }: { patch: string }) {
-  return (
-    <pre className="mt-2 max-h-80 overflow-auto rounded-md border bg-card p-2 font-mono text-[11px] leading-relaxed">
-      {patch.split('\n').map((line, i) => (
-        <div
-          key={i}
-          className={cn(
-            'whitespace-pre-wrap',
-            line.startsWith('+') && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-            line.startsWith('-') && 'bg-red-500/10 text-red-700 dark:text-red-300',
-            line.startsWith('@@') && 'text-muted-foreground',
-          )}
-        >
-          {line || ' '}
-        </div>
-      ))}
-    </pre>
   )
 }
 

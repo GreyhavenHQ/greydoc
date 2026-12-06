@@ -12,6 +12,7 @@ import {
   FileText,
   Printer,
   History,
+  Layers,
   Link2,
   MessageSquare,
   MoreHorizontal,
@@ -49,6 +50,7 @@ import { ShareDialog } from '@/components/ShareDialog'
 import { AddressDialog } from '@/components/AddressDialog'
 import { Timeline } from '@/components/Timeline'
 import { SnapshotSettingsDialog, TakeSnapshotDialog } from '@/components/Snapshots'
+import { TimeMachine } from '@/components/TimeMachine'
 import { CommentsPanel, type Draft, type Suggestion, type Thread } from '@/components/CommentsPanel'
 import { SuggestComposer, type SuggestDraft } from '@/components/SuggestComposer'
 import { AiMenu } from '@/components/AiMenu'
@@ -208,6 +210,7 @@ export default function Editor() {
   const [timelineKey, setTimelineKey] = useState(0)
   const [takeSnapshotOpen, setTakeSnapshotOpen] = useState(false)
   const [snapshotSettingsOpen, setSnapshotSettingsOpen] = useState(false)
+  const [timeMachineOpen, setTimeMachineOpen] = useState(false)
   const [showAuthors, setShowAuthors] = useState(false)
   const [clients, setClientsState] = useState<NoteClient[]>([])
   const [rawThreads, setRawThreads] = useState<Thread[]>([])
@@ -1068,6 +1071,11 @@ export default function Editor() {
               <DropdownMenuItem onSelect={() => setTimelineOpen(true)}>
                 <History className="size-4" /> Timeline
               </DropdownMenuItem>
+              {snapshotsOn && (
+                <DropdownMenuItem onSelect={() => setTimeMachineOpen(true)}>
+                  <Layers className="size-4" /> Time Machine
+                </DropdownMenuItem>
+              )}
               {snapshotsOn && canEdit && (
                 <>
                   <DropdownMenuItem onSelect={() => setTakeSnapshotOpen(true)}>
@@ -1325,6 +1333,7 @@ export default function Editor() {
         </main>
         <ShareDialog alias={note.alias} isOwner={isOwner} open={shareOpen} onOpenChange={setShareOpen} />
         {isOwner && <AddressDialog note={note} open={addressOpen} onOpenChange={setAddressOpen} onChanged={applyAlias} />}
+        {snapshotsOn && <TimeMachine alias={note.alias} open={timeMachineOpen} onOpenChange={setTimeMachineOpen} currentText={text} canRestore={canEdit} />}
         {snapshotsOn && canEdit && (
           <>
             <TakeSnapshotDialog alias={note.alias} open={takeSnapshotOpen} onOpenChange={setTakeSnapshotOpen} onTaken={() => setTimelineKey((k) => k + 1)} />
