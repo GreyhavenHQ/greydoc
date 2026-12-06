@@ -10,6 +10,8 @@ var prefValues = map[string][]string{
 	"default_mode": {"live", "editor", "split", "preview"},
 	"live_style":   {"document", "obsidian"},
 	"paper_size":   {"a4", "letter"},
+	// snapshots shows the snapshot buttons, timeline entries and views. Without a value it is off.
+	"snapshots": {"on", "off"},
 }
 
 // handleSetPrefs merges the given preferences into the stored ones. An empty value removes the key.

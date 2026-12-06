@@ -13,11 +13,12 @@ import (
 	"github.com/greyhavenhq/greydoc/internal/store"
 )
 
-// timelineEntry is one row of the note timeline: a revision or an audit event.
+// timelineEntry is one row of the note timeline: a revision, a snapshot or an audit event.
 type timelineEntry struct {
 	Kind     string          `json:"kind"`
 	At       string          `json:"at"`
 	Revision *store.Revision `json:"revision,omitempty"`
+	Snapshot *store.Snapshot `json:"snapshot,omitempty"`
 	Event    *store.Event    `json:"event,omitempty"`
 }
 
@@ -43,13 +44,22 @@ func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	entries := make([]timelineEntry, 0, len(revs)+len(events))
+	snaps, err := s.store.Snapshots(r.Context(), n.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	entries := make([]timelineEntry, 0, len(revs)+len(snaps)+len(events))
 	for i := range revs {
 		entries = append(entries, timelineEntry{Kind: "revision", At: revs[i].EndedAt, Revision: &revs[i]})
 	}
+	for i := range snaps {
+		entries = append(entries, timelineEntry{Kind: "snapshot", At: snaps[i].CreatedAt, Snapshot: &snaps[i]})
+	}
 	for i := range events {
 		// Agent calls are in the audit log. The note timeline keeps what changed the note.
-		if strings.HasPrefix(events[i].Kind, "mcp.") {
+		// A snapshot entry stands for its own creation event.
+		if strings.HasPrefix(events[i].Kind, "mcp.") || events[i].Kind == "snapshot.create" {
 			continue
 		}
 		entries = append(entries, timelineEntry{Kind: "event", At: events[i].CreatedAt, Event: &events[i]})

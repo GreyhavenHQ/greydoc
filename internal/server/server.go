@@ -117,9 +117,10 @@ func Open(cfg config.Config) (*Server, error) {
 	s.hub = collab.NewHub(roomStore{st: st}, collab.Options{IdleGrace: cfg.RoomIdleGrace, SaveInterval: cfg.RoomSaveEvery,
 		OnClosed: s.afterClose})
 	s.routes()
-	s.workers.Add(2)
+	s.workers.Add(3)
 	go s.historyLoop()
 	go s.trashLoop()
+	go s.snapshotLoop()
 	return s, nil
 }
 
@@ -255,6 +256,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/notes/{alias}/revisions/{id}", s.handleRevision)
 	s.mux.HandleFunc("POST /api/notes/{alias}/revisions/{id}/restore", s.handleRestore)
 	s.mux.HandleFunc("GET /api/notes/{alias}/clients", s.handleClients)
+	s.mux.HandleFunc("GET /api/notes/{alias}/snapshots", s.handleListSnapshots)
+	s.mux.HandleFunc("POST /api/notes/{alias}/snapshots", s.handleCreateSnapshot)
+	s.mux.HandleFunc("PUT /api/notes/{alias}/snapshot-settings", s.handleSnapshotSettings)
+	s.mux.HandleFunc("GET /api/notes/{alias}/snapshots/{id}", s.handleGetSnapshot)
+	s.mux.HandleFunc("PATCH /api/notes/{alias}/snapshots/{id}", s.handleRenameSnapshot)
+	s.mux.HandleFunc("DELETE /api/notes/{alias}/snapshots/{id}", s.handleDeleteSnapshot)
+	s.mux.HandleFunc("GET /api/notes/{alias}/snapshots/{id}/diff", s.handleSnapshotDiff)
+	s.mux.HandleFunc("POST /api/notes/{alias}/snapshots/{id}/restore", s.handleRestoreSnapshot)
 	s.mux.HandleFunc("GET /api/notes/{alias}/comments", s.handleListComments)
 	s.mux.HandleFunc("POST /api/notes/{alias}/comments", s.handleCreateComment)
 	s.mux.HandleFunc("POST /api/notes/{alias}/comments/{thread}/replies", s.handleReply)
