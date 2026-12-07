@@ -53,6 +53,12 @@ var migrations = []migration{
 	addColumn("013_note_snapshot_interval", "note", "snapshot_interval", "INTEGER NOT NULL DEFAULT 0"),
 	addColumn("014_note_snapshot_max", "note", "snapshot_max", "INTEGER NOT NULL DEFAULT 0"),
 	addColumn("015_note_next_snapshot_at", "note", "next_snapshot_at", "TEXT"),
+	// The snapshot loop looks up due notes every 30 s. Only notes with an interval have next_snapshot_at.
+	{version: "016_note_next_snapshot_index", apply: func(ctx context.Context, tx *sql.Tx, s *Store) error {
+		_, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_note_next_snapshot ON note(next_snapshot_at)
+			WHERE next_snapshot_at IS NOT NULL`)
+		return err
+	}},
 }
 
 // dropNamedGroupGrants deletes grants to OIDC groups and records each one in the note history.
