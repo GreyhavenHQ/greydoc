@@ -49,7 +49,9 @@ function Cells({ row, side }: { row: Row; side: 'left' | 'right' }) {
 export function SideBySideDiff({ older, newer, olderLabel, newerLabel }: { older: string; newer: string; olderLabel: string; newerLabel: string }) {
   const rows = useMemo(() => sideBySide(older, newer), [older, newer])
   const items = useMemo(() => fold(rows), [rows])
-  const [opened, setOpened] = useState<Set<number>>(new Set())
+  // The opened folds belong to one diff. Another diff starts with all folds closed.
+  const [state, setState] = useState<{ rows: Row[]; opened: Set<number> }>({ rows, opened: new Set() })
+  const opened = state.rows === rows ? state.opened : new Set<number>()
   return (
     <div className="mt-2 max-h-[28rem] overflow-auto rounded-md border bg-card font-mono text-[11px] leading-relaxed" data-testid="side-by-side">
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -78,7 +80,7 @@ export function SideBySideDiff({ older, newer, olderLabel, newerLabel }: { older
             <button
               key={i}
               className="col-span-4 border-y bg-muted/50 py-0.5 font-sans text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={() => setOpened(new Set(opened).add(i))}
+              onClick={() => setState({ rows, opened: new Set(opened).add(i) })}
               data-testid="side-by-side-fold"
             >
               {it.fold === 1 ? 'Show 1 unchanged line' : `Show ${it.fold} unchanged lines`}

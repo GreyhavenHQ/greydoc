@@ -33,7 +33,8 @@ export function sideBySide(older: string, newer: string): Row[] {
   const rows: Row[] = []
   let l = 1
   let r = 1
-  const parts = diffLines(older, newer)
+  // ignoreNewlineAtEof keeps a last line without a newline from showing as changed when a line is added after it.
+  const parts = diffLines(older, newer, { ignoreNewlineAtEof: true })
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i]
     const lines = splitLines(p.value)

@@ -4,6 +4,12 @@ import { fold, sideBySide } from '@/lib/sidediff'
 const lines = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `line ${i + from}`).join('\n') + '\n'
 
 describe('sideBySide', () => {
+  it('does not mark a last line without a newline as changed when a line is added after it', () => {
+    const rows = sideBySide('a\nb', 'a\nb\nc')
+    expect(rows.map((r) => r.kind)).toEqual(['same', 'same', 'added'])
+    expect(rows[2].right).toEqual({ no: 3, text: 'c' })
+  })
+
   it('puts a changed line next to its replacement, with the changed words', () => {
     const rows = sideBySide('a\nWe ship in May.\nb\n', 'a\nWe ship in June.\nb\n')
     expect(rows.map((r) => r.kind)).toEqual(['same', 'changed', 'same'])
@@ -25,10 +31,6 @@ describe('sideBySide', () => {
     ])
   })
 
-  it('handles a text without a final newline', () => {
-    const rows = sideBySide('a\nb', 'a\nb\nc')
-    expect(rows.filter((r) => r.kind !== 'same').map((r) => r.right?.text)).toEqual(['b', 'c'])
-  })
 })
 
 describe('fold', () => {
