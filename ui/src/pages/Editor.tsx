@@ -84,6 +84,7 @@ import { docWidth, docWidthPx, extractTitle, isSlides, widthEdit } from '@/lib/m
 import { cn } from '@/lib/utils'
 import { shortDateTime } from '@/lib/time'
 import { modeFromKey, type Mode } from '@/lib/shortcuts'
+import { TextStatsBar } from '@/components/TextStatsBar'
 
 interface PreviewSelection extends SourceSelection {
   // top, left and bottom are relative to the preview pane's content.
@@ -1307,6 +1308,7 @@ export default function Editor() {
             />
           )}
         </main>
+        <TextStatsBar text={shown} selected={showEditor ? selection?.text : undefined} />
         <ShareDialog alias={note.alias} isOwner={isOwner} open={shareOpen} onOpenChange={setShareOpen} />
         {isOwner && <AddressDialog note={note} open={addressOpen} onOpenChange={setAddressOpen} onChanged={applyAlias} />}
         <Timeline
