@@ -64,6 +64,10 @@ The account menu switches between light and dark. greydoc remembers your choice.
 
 **Markdown help** in the account menu opens a short guide to the Markdown syntax, with each example rendered next to its source.
 
+### Character and word count
+
+The bar at the bottom of the document page shows the number of characters and words. When you select text in the editor, it also shows the count of the selection. The count uses the Markdown source: markup signs such as `#` and `*` are characters but not words. In Chinese and Japanese, each character counts as one word.
+
 ## Writing together
 
 ### Real time
