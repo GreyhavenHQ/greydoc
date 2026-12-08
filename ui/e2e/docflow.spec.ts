@@ -94,6 +94,8 @@ test('the arrow keys move one line at a time over blank lines', async ({ page })
 test('the arrow keys pass a diagram in one move, both ways, without opening its source', async ({ page }) => {
   const alias = await open(page, 'top\n\n```mermaid\ngraph LR\nA-->B\n```\n\nbottom\n')
   await expect(editor(page).locator('.cm-lp-mermaid')).toHaveCount(1)
+  // The widget shows one line of text until the diagram renders, then grows. Wait for the final layout.
+  await expect(editor(page).locator('.cm-lp-mermaid svg').first()).toBeVisible({ timeout: 15_000 })
   await editor(page).locator('.cm-line', { hasText: 'top' }).click()
   for (let i = 0; i < 3; i++) {
     await page.keyboard.press('ArrowDown')
