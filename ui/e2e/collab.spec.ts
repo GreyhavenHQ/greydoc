@@ -60,6 +60,7 @@ test('home lists notes and filters by tag', async ({ page }) => {
 test('mermaid diagrams render with tools', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('```mermaid\ngraph TD\nA[Start] --> B[End]\n')
   const block = page.getByTestId('preview').locator('.mermaid-block')
   await expect(block.locator('svg').first()).toBeVisible({ timeout: 15_000 })
@@ -70,6 +71,7 @@ test('mermaid diagrams render with tools', async ({ page }) => {
 test('timeline and author layer', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('Written by me')
   await page.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitemcheckbox', { name: 'Who wrote what' }).click()
@@ -84,6 +86,7 @@ test('timeline and author layer', async ({ page }) => {
 test('comment on a selection, reply and resolve', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('The budget is final.')
   await page.keyboard.press('Shift+Home')
   await page.getByTestId('editor').locator('.cm-content').click({ button: 'right' })
@@ -103,6 +106,7 @@ test('comment on a selection, reply and resolve', async ({ page }) => {
 test('a suggestion from the selection toolbar becomes a tracked change', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('The plan is bad.')
   await page.keyboard.press('End')
   await page.keyboard.press('ArrowLeft')
@@ -122,6 +126,7 @@ test('a suggestion from the selection toolbar becomes a tracked change', async (
 test('AI refine becomes an AI-assisted suggestion', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('the meeting was good i think')
   await page.keyboard.press('Shift+Home')
   await page.getByTestId('editor').locator('.cm-content').click({ button: 'right' })
@@ -309,6 +314,7 @@ test('the MCP setup shows opencode first, with Claude Code in its own tab', asyn
 test('the account menu has Markdown help and the theme switch, the note menu has who wrote what', async ({ page }) => {
   await page.goto('/new')
   await expect(page).toHaveURL(/\/n\//)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toBeFocused()
   await page.keyboard.type('Hello there.')
   await expect(page.getByRole('button', { name: 'Show authors' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Markdown help' })).toHaveCount(0)
