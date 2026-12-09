@@ -137,3 +137,48 @@ test('the Time Machine steps back through snapshots, compares and restores', asy
   await expect(content).not.toContainText('Version two.')
   await expect(content).toContainText('Version one.')
 })
+
+test('the Time Machine shows edit sessions between snapshots when asked', async ({ browser, page, request }) => {
+  const alias = await newNote(request, '# Plan\n\nVersion one.\n')
+  await request.post(`/api/notes/${alias}/snapshots`, { data: { name: 'One' } })
+
+  // An edit session closes at once when its only editor closes.
+  const writer = await browser.newPage()
+  await writer.goto('/n/' + alias)
+  const writerContent = writer.locator('[data-testid=editor] .cm-content')
+  await expect(writerContent).toContainText('Version one.')
+  await writerContent.click()
+  await writer.keyboard.press('ControlOrMeta+End')
+  await writer.keyboard.type('\n\nVersion two.')
+  await expect.poll(async () => (await request.get(`/api/notes/${alias}/download.md`)).text()).toContain('Version two.')
+  await writer.close()
+  const newestRevisionText = async () => {
+    const entries = (await (await request.get(`/api/notes/${alias}/timeline`)).json()).entries as { kind: string; revision?: { id: number } }[]
+    const rev = entries.find((e) => e.kind === 'revision')?.revision
+    return rev ? ((await (await request.get(`/api/notes/${alias}/revisions/${rev.id}`)).json()).text as string) : ''
+  }
+  await expect.poll(newestRevisionText, { timeout: 15_000 }).toContain('Version two.')
+
+  await page.goto('/n/' + alias)
+  await expect(page.locator('[data-testid=editor] .cm-content')).toContainText('Version two.')
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Time Machine' }).click()
+  const tm = page.getByTestId('time-machine')
+  await expect(tm.getByTestId('tm-card')).toHaveCount(1)
+  await expect(tm.locator('[data-kind=revision]')).toHaveCount(0)
+
+  await tm.getByRole('switch', { name: 'Show edit sessions' }).click()
+  await expect(tm.locator('[data-testid=tm-card][data-kind=revision]').first()).toBeAttached()
+  await page.keyboard.press('ArrowUp')
+  await expect(tm.getByTestId('tm-selected')).toContainText('Edit by')
+  await expect(tm.getByTestId('tm-front')).toContainText('Version two.')
+  await expect(tm.getByTestId('tm-front')).toContainText('Edit session')
+  await tm.getByRole('button', { name: 'Compare with now' }).click()
+  await expect(tm.getByTestId('tm-diff')).toContainText('The current text is the same as this version.')
+  await expect(tm.getByRole('button', { name: 'Restore this version' })).toBeVisible()
+
+  // Without edit sessions, the selection moves to the newest snapshot before the session.
+  await tm.getByRole('switch', { name: 'Show edit sessions' }).click()
+  await expect(tm.getByTestId('tm-selected')).toContainText('One')
+  await expect(tm.locator('[data-kind=revision]')).toHaveCount(0)
+})

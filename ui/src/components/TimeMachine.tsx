@@ -1,24 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { ChevronDown, ChevronUp, Columns2, RotateCcw, X } from 'lucide-react'
+import { Camera, ChevronDown, ChevronUp, Columns2, History, RotateCcw, Timer, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SideBySideDiff } from '@/components/SideBySideDiff'
 import { StructureDiffView } from '@/components/StructureDiff'
 import { Preview } from '@/render/Preview'
 import { api, withShare } from '@/lib/api'
+import { sourceLabel } from '@/lib/authors'
 import { shortDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { listSnapshots, restoreSnapshot, snapshotDiff, snapshotTitle, type Snapshot, type SnapshotDiff } from '@/lib/snapshots'
+import { listSnapshots, restoreSnapshot, type Snapshot } from '@/lib/snapshots'
+import { dayLabel, dayStarts, keepSelection, momentTitle, moments, type Moment, type RevisionInfo } from '@/lib/moments'
 
 // VISIBLE is how many cards the stack shows behind the selected one.
 const VISIBLE = 6
 // STEP and SHRINK place each card behind the selected one: higher by STEP pixels and smaller by SHRINK.
 const STEP = 22
 const SHRINK = 0.04
+// SESSIONS_KEY remembers in this browser whether the Time Machine shows edit sessions.
+const SESSIONS_KEY = 'greydoc.timemachine.sessions'
 
-// tickLabel is the short time of an unnamed snapshot on the time bar: the time for today, the date otherwise.
+function readSessions(): boolean {
+  try {
+    return localStorage.getItem(SESSIONS_KEY) === 'on'
+  } catch {
+    return false
+  }
+}
+
+function writeSessions(on: boolean) {
+  try {
+    localStorage.setItem(SESSIONS_KEY, on ? 'on' : 'off')
+  } catch {
+    // The choice is a convenience. Without storage it lasts until the page closes.
+  }
+}
+
+// tickLabel is the short time of a moment on the time bar: the time for today, the date otherwise.
 function tickLabel(iso: string): string {
   const d = new Date(iso)
   const today = new Date()
@@ -36,6 +57,17 @@ export function cardStyle(distance: number): React.CSSProperties {
   }
 }
 
+function momentSub(m: Moment): string {
+  if (m.kind === 'snapshot') return `${m.snapshot.kind === 'interval' ? 'Automatic · ' : ''}${shortDateTime(m.at)}`
+  const r = m.revision
+  const sources = r.sources.filter((s) => s !== 'human').map((s) => sourceLabel[s])
+  return ['Edit session', ...sources, `+${r.added} −${r.removed}`, shortDateTime(m.at)].join(' · ')
+}
+
+function textURL(alias: string, m: Moment): string {
+  return withShare(m.kind === 'snapshot' ? `/api/notes/${alias}/snapshots/${m.snapshot.id}` : `/api/notes/${alias}/revisions/${m.revision.id}`)
+}
+
 interface TimeMachineProps {
   alias: string
   open: boolean
@@ -45,16 +77,20 @@ interface TimeMachineProps {
   canRestore: boolean
 }
 
-// TimeMachine shows the document and its snapshots as a stack of pages going back in time,
-// with a time bar to jump to a snapshot. The selected snapshot can be compared with now or restored.
+// TimeMachine shows the document and its snapshots as a stack of pages going back in time, with a time bar
+// to jump to one. "Show edit sessions" adds the edit sessions of the timeline between the snapshots.
+// The selected card can be compared with now or restored.
 export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore }: TimeMachineProps) {
   const [snaps, setSnaps] = useState<Snapshot[] | null>(null)
+  const [revs, setRevs] = useState<RevisionInfo[] | null>(null)
+  const [sessions, setSessions] = useState(readSessions)
   const [texts, setTexts] = useState<Record<string, string>>({})
   const requested = useRef(new Set<string>())
   const [index, setIndex] = useState(0)
-  const [diff, setDiff] = useState<SnapshotDiff | null>(null)
   const [diffOpen, setDiffOpen] = useState(false)
   const [diffView, setDiffView] = useState<'structure' | 'text'>('structure')
+  // keep is the card to select again once the list changes after "Show edit sessions" changed.
+  const keep = useRef<{ key: string; at: string } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -66,51 +102,85 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
       .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
   }, [open, alias])
 
-  const count = (snaps?.length ?? 0) + 1
-  const selected = index > 0 ? snaps?.[index - 1] : undefined
-
-  // Load the text of the selected snapshot and the next older one, so stepping back is quick.
   useEffect(() => {
-    if (!open || !snaps) return
-    for (const s of [snaps[index - 1], snaps[index]]) {
-      if (!s || requested.current.has(s.id)) continue
-      requested.current.add(s.id)
-      api
-        .get<Snapshot>(withShare(`/api/notes/${alias}/snapshots/${s.id}`))
-        .then((full) => setTexts((t) => ({ ...t, [s.id]: full.text ?? '' })))
-        .catch(() => requested.current.delete(s.id))
-    }
-  }, [open, snaps, index, alias])
-
-  useEffect(() => {
-    setDiff(null)
-    if (!diffOpen || !selected) return
-    snapshotDiff(alias, selected.id)
-      .then(setDiff)
+    if (!open || !sessions) return
+    setRevs(null)
+    api
+      .get<{ entries: { kind: string; revision?: RevisionInfo }[] }>(withShare(`/api/notes/${alias}/timeline`))
+      .then((d) => setRevs(d.entries.flatMap((e) => (e.kind === 'revision' && e.revision ? [e.revision] : []))))
       .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
-  }, [diffOpen, selected, alias])
+  }, [open, alias, sessions])
+
+  const loading = snaps === null || (sessions && revs === null)
+  const list = useMemo(() => (snaps === null ? [] : moments(snaps, sessions ? (revs ?? []) : [])), [snaps, revs, sessions])
+  const count = list.length + 1
+  const selected = index > 0 ? list[index - 1] : undefined
+
+  useEffect(() => {
+    if (!keep.current || loading) return
+    setIndex(keepSelection(list, keep.current.key, keep.current.at))
+    keep.current = null
+  }, [list, loading])
+
+  const toggleSessions = (on: boolean) => {
+    keep.current = selected ? { key: selected.key, at: selected.at } : null
+    setSessions(on)
+    writeSessions(on)
+  }
+
+  // Load the text of the selected card and the next older one, so stepping back is quick.
+  useEffect(() => {
+    if (!open) return
+    for (const m of [list[index - 1], list[index]]) {
+      if (!m || requested.current.has(m.key)) continue
+      requested.current.add(m.key)
+      api
+        .get<{ text?: string }>(textURL(alias, m))
+        .then((full) => setTexts((t) => ({ ...t, [m.key]: full.text ?? '' })))
+        .catch(() => requested.current.delete(m.key))
+    }
+  }, [open, list, index, alias])
 
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(count - 1, i))), [count])
 
   const restore = async () => {
     if (!selected) return
-    if (!confirm(`Replace the current text with the snapshot “${snapshotTitle(selected)}”? The change is recorded in the timeline.`)) return
+    const what = selected.kind === 'snapshot' ? `the snapshot “${momentTitle(selected)}”` : `the version from ${shortDateTime(selected.at)}`
+    if (!confirm(`Replace the current text with ${what}? The change is recorded in the timeline.`)) return
     try {
-      await restoreSnapshot(alias, selected.id)
-      toast.success('Snapshot restored')
+      if (selected.kind === 'snapshot') await restoreSnapshot(alias, selected.snapshot.id)
+      else await api.post(`/api/notes/${alias}/revisions/${selected.revision.id}/restore`)
+      toast.success(selected.kind === 'snapshot' ? 'Snapshot restored' : 'Version restored')
       onOpenChange(false)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e))
     }
   }
 
-  // The time bar lists the oldest snapshot first and now last, as the stack goes back in time upwards.
+  // The time bar lists the oldest card first and now last, as the stack goes back in time upwards.
+  // With edit sessions, it labels the first card of each day, and snapshots stand out from sessions.
   const bar = useMemo(() => {
-    const items = [...(snaps ?? [])].reverse().map((s, i, all) => ({ index: all.length - i, label: s.name || tickLabel(s.created_at), title: snapshotTitle(s) + ' · ' + shortDateTime(s.created_at) }))
-    return [...items, { index: 0, label: 'Now', title: 'Now: the current text' }]
-  }, [snaps])
+    const oldestFirst = [...list].reverse()
+    const starts = dayStarts(oldestFirst)
+    let dayNo = -1
+    const items = oldestFirst.map((m, i) => {
+      if (starts[i]) dayNo++
+      return {
+        index: list.length - i,
+        kind: m.kind as 'snapshot' | 'revision' | 'now',
+        label: m.kind === 'snapshot' ? m.snapshot.name || tickLabel(m.at) : tickLabel(m.at),
+        day: starts[i] ? dayLabel(m.at) : '',
+        dayNo,
+        title: momentTitle(m) + ' · ' + shortDateTime(m.at),
+      }
+    })
+    return [...items, { index: 0, kind: 'now' as const, label: 'Now', day: '', dayNo, title: 'Now: the current text' }]
+  }, [list])
+  const days = bar.filter((b) => b.day).length
   // Every label fits up to about 24 entries. Above that, the bar labels about 12 of them, the selected one, and now.
   const labelEvery = bar.length > 24 ? Math.ceil(bar.length / 12) : 1
+  const dayEvery = days > 24 ? Math.ceil(days / 12) : 1
+  const snapCount = snaps?.length ?? 0
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowUp' || e.key === 'PageUp') {
@@ -123,7 +193,9 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
     else if (e.key === 'End') go(count - 1)
   }
 
-  const cardText = (i: number) => (i === 0 ? currentText : texts[snaps?.[i - 1]?.id ?? ''])
+  const cardText = (i: number) => (i === 0 ? currentText : texts[list[i - 1]?.key ?? ''])
+  const selectedText = selected ? texts[selected.key] : undefined
+  const restoreLabel = selected?.kind === 'revision' ? 'Restore this version' : 'Restore this snapshot'
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -155,12 +227,13 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                 {Array.from({ length: count }, (_, i) => {
                   const distance = i - index
                   if (distance < -1 || distance > VISIBLE) return null
-                  const snap = i > 0 ? snaps?.[i - 1] : undefined
+                  const m = i > 0 ? list[i - 1] : undefined
                   const text = cardText(i)
                   const front = distance === 0
+                  const Icon = m?.kind === 'revision' ? History : m?.kind === 'snapshot' && m.snapshot.kind === 'interval' ? Timer : Camera
                   return (
                     <div
-                      key={snap?.id ?? 'now'}
+                      key={m?.key ?? 'now'}
                       className={cn(
                         'absolute inset-x-0 bottom-0 flex origin-top flex-col overflow-hidden rounded-lg border border-black/10 bg-background text-foreground shadow-2xl transition-[transform,opacity] duration-300 ease-out',
                         !front && 'cursor-pointer',
@@ -168,13 +241,13 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                       style={{ top: VISIBLE * STEP, ...cardStyle(distance) }}
                       onClick={front ? undefined : () => go(i)}
                       data-testid={front ? 'tm-front' : 'tm-card'}
+                      data-kind={m?.kind ?? 'now'}
                       aria-hidden={!front}
                     >
-                      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/60 px-4 py-2 text-sm">
-                        <span className="truncate font-medium">{snap ? snapshotTitle(snap) : 'Now'}</span>
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                          {snap ? `${snap.kind === 'interval' ? 'Automatic · ' : ''}${shortDateTime(snap.created_at)}` : 'Current text'}
-                        </span>
+                      <div className={cn('flex shrink-0 items-center gap-2 border-b px-4 py-2 text-sm', m?.kind === 'revision' ? 'bg-background' : 'bg-muted/60')}>
+                        {m && <Icon className={cn('size-4 shrink-0', m.kind === 'revision' ? 'text-muted-foreground' : 'text-sky-600 dark:text-sky-400')} />}
+                        <span className={cn('truncate', m?.kind === 'revision' ? 'text-muted-foreground' : 'font-medium')}>{m ? momentTitle(m) : 'Now'}</span>
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{m ? momentSub(m) : 'Current text'}</span>
                       </div>
                       {front && (
                         <div className="min-h-0 flex-1 overflow-auto px-6 py-6 sm:px-10">
@@ -188,7 +261,7 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
               {diffOpen && selected && (
                 <div className="absolute inset-y-4 right-4 z-[200] flex w-[min(760px,calc(100%-2rem))] flex-col rounded-lg border bg-background text-foreground shadow-2xl" data-testid="tm-diff">
                   <div className="flex items-center gap-2 border-b px-3 py-2">
-                    <span className="truncate text-sm font-medium">Changes since “{snapshotTitle(selected)}”</span>
+                    <span className="truncate text-sm font-medium">Changes since “{momentTitle(selected)}”</span>
                     <Tabs value={diffView} onValueChange={(v) => setDiffView(v as 'structure' | 'text')} className="ml-auto">
                       <TabsList className="h-7">
                         <TabsTrigger value="structure" className="px-2 text-xs">
@@ -204,14 +277,14 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                     </Button>
                   </div>
                   <div className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-                    {!diff ? (
+                    {selectedText === undefined ? (
                       <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
-                    ) : !diff.patch ? (
-                      <p className="mt-3 text-sm text-muted-foreground">The current text is the same as this snapshot.</p>
+                    ) : selectedText === currentText ? (
+                      <p className="mt-3 text-sm text-muted-foreground">The current text is the same as this {selected.kind === 'snapshot' ? 'snapshot' : 'version'}.</p>
                     ) : diffView === 'structure' ? (
-                      <StructureDiffView older={diff.base} newer={diff.other} />
+                      <StructureDiffView older={selectedText} newer={currentText} />
                     ) : (
-                      <SideBySideDiff older={diff.base} newer={diff.other} olderLabel={snapshotTitle(selected)} newerLabel="Now" />
+                      <SideBySideDiff older={selectedText} newer={currentText} olderLabel={momentTitle(selected)} newerLabel="Now" />
                     )}
                   </div>
                 </div>
@@ -221,7 +294,11 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
               <div className="flex min-h-0 flex-1 flex-col justify-between">
                 {bar.map((b, i) => {
                   const active = b.index === index
-                  const labelled = active || b.index === 0 || i % labelEvery === 0
+                  // With edit sessions, snapshots keep their names while they are few, and sessions show their day.
+                  const namedSnapshot = sessions && b.kind === 'snapshot' && snapCount <= 24
+                  const showDay = sessions && !namedSnapshot && b.day !== '' && b.dayNo % dayEvery === 0
+                  const labelled = active || b.index === 0 || namedSnapshot || (sessions ? showDay : i % labelEvery === 0)
+                  const label = !active && showDay ? b.day : b.label
                   return (
                     <button
                       key={b.index}
@@ -229,10 +306,16 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                       title={b.title}
                       aria-label={b.title}
                       aria-current={active ? 'true' : undefined}
+                      data-kind={b.kind}
                       onClick={() => go(b.index)}
                     >
-                      <span className={cn('truncate text-[11px] text-slate-400 group-hover:text-white', active && 'font-semibold text-white', !labelled && 'hidden group-hover:inline')}>{b.label}</span>
-                      <span className={cn('h-0.5 shrink-0 rounded bg-slate-500 transition-all group-hover:w-6 group-hover:bg-white', active ? 'w-8 bg-sky-400' : 'w-4')} />
+                      <span className={cn('truncate text-[11px] text-slate-400 group-hover:text-white', active && 'font-semibold text-white', !labelled && 'hidden group-hover:inline')}>{label}</span>
+                      <span
+                        className={cn(
+                          'h-0.5 shrink-0 rounded transition-all group-hover:w-6 group-hover:bg-white',
+                          active ? 'w-8 bg-sky-400' : b.kind === 'revision' ? 'w-2 bg-slate-600' : sessions && b.kind === 'snapshot' ? 'w-5 bg-sky-500/70' : 'w-4 bg-slate-500',
+                        )}
+                      />
                     </button>
                   )
                 })}
@@ -245,16 +328,20 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                 Close
               </Button>
             </DialogPrimitive.Close>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <Switch checked={sessions} onCheckedChange={toggleSessions} aria-label="Show edit sessions" />
+              Show edit sessions
+            </label>
             <div className="min-w-0 flex-1 text-center text-sm" aria-live="polite" data-testid="tm-selected">
-              {snaps === null ? (
+              {loading ? (
                 'Loading…'
               ) : selected ? (
                 <>
-                  <span className="font-medium">{snapshotTitle(selected)}</span>
-                  <span className="text-slate-400"> · {shortDateTime(selected.created_at)}</span>
+                  <span className="font-medium">{momentTitle(selected)}</span>
+                  <span className="text-slate-400"> · {shortDateTime(selected.at)}</span>
                 </>
-              ) : snaps.length === 0 ? (
-                'This document has no snapshots yet.'
+              ) : list.length === 0 ? (
+                sessions ? 'This document has no snapshots or edit sessions yet.' : 'This document has no snapshots yet.'
               ) : (
                 <span>Now · press ↑ or the arrows at the top to go back in time</span>
               )}
@@ -266,7 +353,7 @@ export function TimeMachine({ alias, open, onOpenChange, currentText, canRestore
                 </Button>
                 {canRestore && (
                   <Button size="sm" onClick={restore}>
-                    <RotateCcw className="size-4" /> Restore this snapshot
+                    <RotateCcw className="size-4" /> {restoreLabel}
                   </Button>
                 )}
               </>
