@@ -13,7 +13,7 @@ import abbr from 'markdown-it-abbr'
 import ins from 'markdown-it-ins'
 import katex from '@vscode/markdown-it-katex'
 import hljs from 'highlight.js/lib/common'
-import { githubAlerts, imageSize, mentions, noteLinks, parseCSV, slugify, sourceLines, toc } from '@/render/plugins'
+import { arrows, githubAlerts, imageSize, mentions, noteLinks, parseCSV, slugify, sourceLines, toc } from '@/render/plugins'
 import { splitFrontMatter, type FrontMatter } from '@/lib/meta'
 
 let lineOffset = 0
@@ -63,6 +63,7 @@ md.use(noteLinks)
 md.use(mentions)
 md.use(githubAlerts)
 md.use(toc)
+md.use(arrows)
 sourceLines(md, () => lineOffset)
 
 for (const kind of ['success', 'info', 'warning', 'danger']) {

@@ -1,4 +1,5 @@
 import type { MarkdownIt, StateCore, StateInline, Token } from 'markdown-it'
+import { replaceArrows } from '@/render/arrows'
 
 export function slugify(s: string): string {
   return s
@@ -179,5 +180,22 @@ export function mentions(md: MarkdownIt) {
     }
     state.pos += m[0].length
     return true
+  })
+}
+
+// arrows shows typed arrows and comparison signs as Unicode characters. Escapes and link addresses keep the ASCII.
+export function arrows(md: MarkdownIt) {
+  md.core.ruler.before('text_join', 'arrows', (state: StateCore) => {
+    for (const block of state.tokens) {
+      if (block.type !== 'inline' || !block.children) continue
+      let address = 0
+      let prev = ''
+      for (const t of block.children) {
+        if (t.type === 'link_open' && (t.markup === 'linkify' || t.markup === 'autolink')) address++
+        else if (t.type === 'link_close' && address > 0 && (t.markup === 'linkify' || t.markup === 'autolink')) address--
+        else if (t.type === 'text' && !address) t.content = replaceArrows(t.content, prev)
+        prev = t.content.slice(-1)
+      }
+    }
   })
 }
