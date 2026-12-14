@@ -11,6 +11,7 @@ import { escapeTyped, rawContext } from '@/editor/docinput'
 import { addColumn, addRow, cellRaw, cellText, parseTable, removeColumn, removeRow, setAlign, setCell, tidy, type Align, type Table } from '@/editor/table'
 import { naturalSize, renderMermaid, themeMode } from '@/render/mermaid'
 import { noteLinkSource, slugify } from '@/render/plugins'
+import { arrowGlyph, arrowPattern } from '@/render/arrows'
 import { splitFrontMatter } from '@/lib/meta'
 import { mentionsOn } from '@/lib/mentions'
 
@@ -125,6 +126,14 @@ function tocHtml(headings: string[]): string {
 }
 
 const noteLinkPattern = new RegExp(noteLinkSource, 'g')
+const mathPattern = /(?<![\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g
+const literalNodes = new Set(['URL', 'Autolink', 'HTMLTag', 'Comment', 'CommentBlock', 'InlineCode', 'CodeText'])
+
+// literalNode reports whether a node, or a parent, keeps its text as typed.
+function literalNode(node: ReturnType<typeof syntaxTree>['topNode'] | null): boolean {
+  for (; node; node = node.parent) if (literalNodes.has(node.name)) return true
+  return false
+}
 
 // htmlCache keeps the rendered HTML of blocks: decorations are rebuilt on every cursor move.
 const htmlCache = new Map<string, string>()
@@ -1251,9 +1260,11 @@ export function liveDecorations(state: EditorState): DecorationSet {
       continue
     }
     if (touches(line.from, line.to)) continue
+    const marks: [number, number][] = []
     for (const m of line.text.matchAll(/\+\+(?=\S)(.+?)(?<=\S)\+\+/g)) {
       const from = line.from + m.index!
       if (inCode(from)) continue
+      marks.push([from, from + 2], [from + m[0].length - 2, from + m[0].length])
       out.push(hide.range(from, from + 2))
       out.push(Decoration.mark({ class: 'cm-lp-ins' }).range(from + 2, from + m[0].length - 2))
       out.push(hide.range(from + m[0].length - 2, from + m[0].length))
@@ -1267,12 +1278,22 @@ export function liveDecorations(state: EditorState): DecorationSet {
     for (const m of line.text.matchAll(/==(?=\S)(.+?)(?<=\S)==/g)) {
       const from = line.from + m.index!
       if (inCode(from)) continue
+      marks.push([from, from + 2], [from + m[0].length - 2, from + m[0].length])
       out.push(hide.range(from, from + 2))
       out.push(Decoration.mark({ class: 'cm-lp-mark' }).range(from + 2, from + m[0].length - 2))
       out.push(hide.range(from + m[0].length - 2, from + m[0].length))
     }
+    const math = [...line.text.matchAll(mathPattern)].map((m) => [m.index!, m.index! + m[0].length])
+    for (const m of line.text.matchAll(arrowPattern)) {
+      const from = line.from + m.index!
+      const to = from + m[0].length
+      if (inCode(from) || /(?:^|[^\\])(?:\\\\)*\\$/.test(line.text.slice(0, m.index))) continue
+      if (math.some(([a, b]) => m.index! >= a && m.index! < b) || marks.some(([a, b]) => a < to && b > from)) continue
+      if (literalNode(tree.resolveInner(from, 1))) continue
+      out.push(Decoration.replace({ widget: new LabelWidget(arrowGlyph(m[0]), 'cm-lp-arrow') }).range(from, to))
+    }
     if (!line.text.includes('$')) continue
-    const re = /(?<![\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g
+    const re = new RegExp(mathPattern)
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       const from = line.from + m.index
       if (inCode(from) || touchesBlock(from, from + m[0].length)) continue
