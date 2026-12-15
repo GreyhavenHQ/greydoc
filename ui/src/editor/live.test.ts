@@ -70,6 +70,21 @@ const lineOf = (src: string, ds: Deco[], needle: string) => {
 }
 
 describe('live preview', () => {
+  it('shows typed arrows as unicode away from the cursor', () => {
+    const src = 'a -> b <= c\n\nend'
+    const arrows = (cursor: number, style: LiveStyle = 'obsidian') => decos(src, cursor, style).filter((d) => d.cls === '' && d.label && d.widget === 'LabelWidget')
+    expect(arrows(src.length).map((d) => [d.text, d.label])).toEqual([
+      ['->', '→'],
+      ['<=', '≤'],
+    ])
+    expect(arrows(0)).toEqual([])
+    expect(arrows(0, 'document').map((d) => d.label)).toEqual(['→', '≤'])
+  })
+  it('keeps arrows in code, escapes, math, links and HTML as typed', () => {
+    const src = '`a -> b` \\-> $a -> b$ <https://x.example/a...b> [x](https://x.example/a...b) <span title="a->b">c</span>\n\nend'
+    const labels = decos(src).filter((d) => d.widget === 'LabelWidget').map((d) => d.label)
+    expect(labels.some((l) => /[→…]/.test(l))).toBe(false)
+  })
   it('hides markup away from the cursor and renders blocks', () => {
     const h = hidden(doc.length)
     const texts = h.map((x) => x.text)

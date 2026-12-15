@@ -29,6 +29,10 @@ const sections: { id: string; label: string; entries: Entry[] }[] = [
       { label: 'Line', src: 'Above\n\n---\n\nBelow' },
       { label: 'Footnote', src: 'A claim.[^1]\n\n[^1]: The source.' },
       { label: 'Emoji', src: ':smile: :rocket: :warning:' },
+      {
+        label: 'Arrows',
+        src: 'a -> b, a <- b, a <-> b, a --> b, a <-- b, x |-> y\na => b, a <=> b, a ==> b, a <== b\nx >= 1, x <= 2, x != 3, 5 +- 1, wait...\n\nWrite \\-> or `->` to keep the text as typed.',
+      },
     ],
   },
   {
